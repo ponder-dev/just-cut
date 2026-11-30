@@ -80,4 +80,14 @@ contextBridge.exposeInMainWorld('justcut', {
   // only string building: main decides whether it will actually serve the
   // file, and refuses anything that did not come back from pickVideos.
   fileUrl: (path) => `${MEDIA_SCHEME}://clip/?p=${encodeURIComponent(path)}`,
+
+  // The window's language (the kit's, kit/lang.cjs): telling main which one
+  // the page is in, so its messages follow, and opening the tool's own issue
+  // page for a wrong translation. Neither takes a URL: main builds the one
+  // address it opens.
+  language: (code) => ipcRenderer.invoke('kit:language', code),
+  translationMistake: (code) => ipcRenderer.invoke('kit:translation-mistake', code),
+  reloadWindow: () => ipcRenderer.invoke('kit:reload'),
+  // A sibling tool's page, by its id only: main opens ponderdev.com/<id> for a family id, nothing else.
+  openSibling: (id) => ipcRenderer.invoke('kit:open-sibling', id),
 });

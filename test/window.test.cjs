@@ -1,4 +1,5 @@
 'use strict';
+process.env.KIT_NO_EXTERNAL = '1';   // never the person's real browser: the kit's guard records every external open instead
 
 /*
  * Boots the real window offscreen and checks it renders.
@@ -12,10 +13,17 @@
  * not one is watching it refuse.
  */
 
-const { app, BrowserWindow, session, dialog } = require('electron');
+const { app, BrowserWindow, session, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
+
+// Its own Electron profile for every run, removed on exit: a test that hangs
+// cannot leave its language (localStorage) or anything else set for the next
+// tool's test, and two runs at once never share a profile.
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), path.basename(path.resolve(__dirname, '..')) + '-window-test-'));
+app.setPath('userData', profile);
+process.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* left for the system's temp clean-up */ } });
 
 // The real handlers and the real window options, so this checks the window
 // main actually builds rather than one written here to make the test pass.
@@ -23,6 +31,7 @@ const fs = require('node:fs');
 // window to this test.
 process.env.JUST_TEST_NO_WINDOW = '1';
 const main = require('../src/main.cjs');
+if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in src/kit/window.cjs)');
 
 // Clean-up never throws: on Windows a folder the app still holds (one just
 // dropped on the window, say) cannot be deleted yet, and a throw here left
@@ -33,15 +42,27 @@ function tidy(dir) {
 // Anything thrown and not caught ends the test at once, saying what, instead
 // of leaving it to wait on its time limit.
 process.on('unhandledRejection', (err) => { console.error('\n  window test: ' + ((err && err.stack) || err)); app.exit(1); });
-main.registerHandlers();
+// Main's handlers as it registers them, so a check can wrap one (the export's
+// size, for the family hint) and put it back.
+const handlers = new Map();
+{
+  const realHandle = ipcMain.handle;
+  ipcMain.handle = (channel, fn) => { handlers.set(channel, fn); return realHandle.call(ipcMain, channel, fn); };
+  main.registerHandlers();
+  ipcMain.handle = realHandle;
+}
 
 const RENDERER = path.join(__dirname, '..', 'src', 'renderer');
 // A CI runner needs --no-sandbox, and Electron leaves its own switches in
 // argv with the script path after them, so argv[2] is sometimes this file. It
 // was, and taking it at its word would have written a PNG over this test.
-// Anything starting with a dash, and this file itself, are not a screenshot.
-const shot = process.argv.slice(2).find(
-  (arg) => !arg.startsWith('-') && path.resolve(arg) !== __filename);
+// The screenshot path is the first plain argument after this script's own
+// name; with no name on argv (a packaged app running the test as its main),
+// none, so a picture is never written over the app itself.
+const self = process.argv.findIndex((a) => a.endsWith('window.test.cjs'));
+const shot = self >= 0
+  ? process.argv.slice(self + 1).find((arg) => !arg.startsWith('-') && path.resolve(arg) !== __filename)
+  : undefined;
 const problems = [];
 // Groups whose window part could not run (no ffmpeg to make clips with).
 const skipped = new Set();
@@ -51,6 +72,11 @@ const BRIDGE = [
   'pickVideos', 'pickFolder', 'folderButton', 'admitDropped', 'probe', 'thumbnail', 'chooseOutput', 'exportProject',
   'cancelExport', 'onExportProgress', 'onHistory', 'revealFile', 'openSite',
   'openLicences', 'skillText', 'openHowItWorks', 'fileUrl', 'version',
+  // The window's language (the kit's, kit/lang.cjs): main follows it, and a
+  // wrong translation opens the tool's own issue page.
+  'language', 'translationMistake',
+  // A sibling tool's page, by id (the kit's family hints).
+  'openSibling', 'reloadWindow',
 ];
 
 app.disableHardwareAcceleration();
@@ -66,6 +92,7 @@ const GROUPS = [
   ['tray', /^tray:|^folder drop: a dropped folder did not put|^folder drop: a folder with one clip/, ['undo', 'folder drop']],
   ['export failure', /^states: (a missing folder|after a failure|Settings is hidden after a failure|a long folder)/, ['states']],
   ['export done', /^states: (the export did not end|after an export|Settings is hidden after an export)/, ['states']],
+  ['family hint', /^family hint:/, ['states']],
   ['Copy skill', /Copy skill/, []],
   ['folder', /folder|^the note for one clip|^the link out|^a path that|^a clip found/i, ['folder drop']],
   ['cancel', /^cancel/, ['cancel']],
@@ -529,6 +556,16 @@ async function checkStatesAndVeil(win) {
 
     const out = path.join(dir, 'made.mp4');
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: out });
+    // Main's real export, wrapped so the test hears the size it says the
+    // export came to, and can say a bigger one for the family hint below.
+    let told = null;
+    let inflate = false;
+    ipcMain.removeHandler('export');
+    ipcMain.handle('export', async (e, args) => {
+      const r = await handlers.get('export')(e, args);
+      told = r && r.bytes;
+      return inflate && r && r.ok ? { ...r, bytes: 25 * 1024 * 1024 + 1 } : r;
+    });
     await js("document.getElementById('go').click()");
     for (let n = 0; n < 100 && !fs.existsSync(out); n++) await wait(100);
     await wait(500);
@@ -536,6 +573,35 @@ async function checkStatesAndVeil(win) {
     if (!/Done/.test(done.text)) problems.push('states: the export did not end on Done: ' + done.text);
     if (done.startAgain || !done.cardAgain) problems.push('states: after an export there should be one Start again, on the card: ' + JSON.stringify(done));
     if (!done.settings) problems.push('states: Settings is hidden after an export');
+
+    // Family hint: an export small enough to send has no line; one
+    // over 25 MB has one under the done card pointing to Just Fits; Try Just
+    // Fits asks main for that sibling by id, and main opens its ponderdev.com
+    // page and nothing else (the system's browser is stood in for, so nothing
+    // opens). The next export, and Start again, clear it.
+    const hint = () => js(`(() => { const h = document.getElementById('family-hint'); const b = h.querySelector('.k-hint-go');
+      return { seen: !!h.offsetParent && !h.hidden, text: (h.querySelector('span') || {}).textContent, button: b && b.textContent, sibling: b && b.dataset.sibling }; })()`);
+    const exportTo = async (file) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+      await js("document.getElementById('go').click()");
+      for (let n = 0; n < 100 && (await js("document.getElementById('run').dataset.state")) !== 'done'; n++) await wait(100);
+    };
+    if (told !== fs.statSync(out).size) problems.push(`family hint: main did not say the export's size (${told}, the file is ${fs.statSync(out).size})`);
+    const small = await hint();
+    if (small.seen) problems.push('family hint: an export small enough to send showed a line: ' + JSON.stringify(small));
+    inflate = true;
+    await exportTo(path.join(dir, 'big.mp4'));
+    const big = await hint();
+    if (!big.seen || big.text !== 'Too big to send? Just Fits shrinks it to fit.' || big.button !== 'Try Just Fits' || big.sibling !== 'justfits') problems.push('family hint: an export over 25 MB should point to Just Fits: ' + JSON.stringify(big));
+    const opened = [];
+    const realExternal = shell.openExternal;
+    shell.openExternal = async (url) => { opened.push(url); };
+    try {
+      await js("document.querySelector('#family-hint .k-hint-go').click()");
+      await wait(200);
+      if (opened.join(',') !== 'https://ponderdev.com/justfits') problems.push('family hint: Try Just Fits did not ask main to open Just Fits\' page: ' + opened.join(', '));
+      if (await js("window.justcut.openSibling('https://example.com')") !== false) problems.push('family hint: main opened something for an address instead of a family id');
+    } finally { shell.openExternal = realExternal; }
 
     const longDir = path.join(dir, 'a'.repeat(60), 'b'.repeat(60), 'c'.repeat(60));
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(longDir, 'nope.mp4') });
@@ -546,11 +612,20 @@ async function checkStatesAndVeil(win) {
     if (!failed.startAgain) problems.push('states: after a failure Start again is gone: ' + JSON.stringify(failed));
     if (!failed.settings) problems.push('states: Settings is hidden after a failure');
     if (failed.wide) problems.push('states: a long folder path runs off the failed card');
+    if ((await hint()).seen) problems.push('family hint: the next export left the line showing');
+    await exportTo(path.join(dir, 'big again.mp4'));
+    if (!(await hint()).seen) problems.push('family hint: a second export over 25 MB showed no line');
+    await js("document.getElementById('again').click()");
+    await js("document.getElementById('ask-clear').close('clear')");
+    await wait(200);
+    if ((await hint()).seen) problems.push('family hint: Start again left the line showing');
   } catch (err) {
     problems.push('states: ' + err.message);
   } finally {
     dialog.showOpenDialog = realOpen;
     dialog.showSaveDialog = realSave;
+    ipcMain.removeHandler('export');
+    ipcMain.handle('export', handlers.get('export'));
     try { win.webContents.debugger.detach(); } catch { /* not attached */ }
     await win.loadFile(path.join(RENDERER, 'index.html'));
     await wait(500);
@@ -631,6 +706,151 @@ async function checkCancel(win) {
 
 /* --- the window --------------------------------------------------------- */
 
+/* --- the work, across a language switch -------------------------------- */
+
+/*
+ * Builds real work (a file on the timeline split in two, two more in the tray,
+ * a speed, a fade, a shape, a selection and a finished export), switches to
+ * Español through the footer, and checks all of it is on screen again: said in
+ * Spanish, with the same files, trims and choices.
+ */
+async function checkWorkSurvivesSwitch(win) {
+  let ffmpeg;
+  try {
+    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+  } catch (e) {
+    skipped.add('work across a language switch'); console.log('work across a language switch: skipped, no ffmpeg to make a clip with');
+    return;
+  }
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (test, tries = 100) => {
+    for (let i = 0; i < tries; i++) {
+      try { if (await js(test)) return true; } catch (e) { /* page between loads */ }
+      await wait(100);
+    }
+    return false;
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-lang-'));
+  const make = (name, secs) => {
+    const file = path.join(dir, name);
+    require('node:child_process').execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi',
+      '-i', 'testsrc2=size=320x240:rate=25', '-t', String(secs), '-c:v', 'libx264', '-preset', 'ultrafast',
+      '-pix_fmt', 'yuv420p', file]);
+    return file;
+  };
+  const main1 = make('main four.mp4', 4);
+  const second = make('second two.mp4', 2);
+  const gone = make('gone two.mp4', 2);
+  const out = path.join(dir, 'finished.mp4');
+  const realOpen = dialog.showOpenDialog;
+  const realSave = dialog.showSaveDialog;
+  // What is on screen, said without any words that change with the language.
+  const state = () => js(`(() => ({
+    blocks: [...document.querySelectorAll('#track .clip')].map((n) => n.querySelector('.clip-name').textContent + ' ' + getComputedStyle(n).getPropertyValue('--span').trim() + ' ' + n.querySelector('.clip-speed').textContent.trim()).join(' | '),
+    joins: [...document.querySelectorAll('#track .tr')].map((n) => n.className.replace(/.*tr-(\\w+).*/, '$1')).join(','),
+    tray: [...document.querySelectorAll('#tray-list .tray-row')].map((n) => n.textContent).join(' | '),
+    format: document.getElementById('format').value,
+    selected: [...document.querySelectorAll('#track .clip')].findIndex((n) => n.classList.contains('sel')),
+    done: (document.querySelector('.k-run-done-where') || {}).textContent || '',
+    lang: document.documentElement.lang,
+  }))()`);
+  try {
+    // A clean page, so nothing from an earlier check is in the way.
+    await js(`window.localStorage.clear()`);
+    await win.loadFile(path.join(RENDERER, 'index.html'));
+    await wait(800);
+
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [main1] });
+    await js("document.getElementById('browse').click()");
+    if (!await until("document.querySelectorAll('#track .clip').length === 1")) return problems.push('work across a switch: the first file did not land on the timeline');
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [second, gone] });
+    await js("document.getElementById('add').click()");
+    if (!await until("document.querySelectorAll('#tray-list .tray-row:not(.pending)').length === 2")) return problems.push('work across a switch: two more files did not reach the tray');
+
+    await js(`(() => { const r = document.getElementById('scrub'); r.value = '1000';
+      r.dispatchEvent(new Event('input')); document.getElementById('split').click(); })()`);
+    await until("document.querySelectorAll('#track .clip').length === 2");
+    await js("document.querySelector('#track .clip[data-i=\"1\"]').click()");
+    await js("document.querySelector('#speed-picks [data-speed=\"2\"]').click()");
+    await js("document.querySelector('#track .tr').click()");
+    await js("document.querySelector('#join-picker .jp-opt[data-kind=\"fade\"]').click()");
+    await js("(() => { const f = document.getElementById('format'); f.value = 'square'; f.dispatchEvent(new Event('change')); })()");
+    await js("document.querySelector('#track .clip[data-i=\"1\"]').click()");
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: out });
+    await js("document.getElementById('go').click()");
+    if (!await until("((document.querySelector('.k-run-done-where') || {}).textContent || '').includes('finished.mp4')", 300)) return problems.push('work across a switch: the export did not finish');
+
+    const before = await state();
+    if (before.joins !== 'fade' || before.format !== 'square' || before.selected !== 1 || !before.done.includes('finished.mp4') || !before.blocks.includes('2x')) {
+      return problems.push('work across a switch: the work was not built as planned: ' + JSON.stringify(before));
+    }
+
+    // A file that goes between the switch and the reload is left out, not fatal.
+    fs.rmSync(gone);
+    await js(`document.getElementById('language').click()`);
+    await js(`document.querySelector('.k-menu [data-value="pt"]').click()`);
+    if (!await until(`document.documentElement.lang === 'pt' && document.querySelectorAll('#track .clip').length > 0`, 150)) {
+      return problems.push('work across a switch: the timeline did not come back after switching to Portugues: ' + JSON.stringify(await state()));
+    }
+    await until(`((document.querySelector('.k-run-done-where') || {}).textContent || '').includes('finished.mp4')`, 50);
+    const after = await state();
+    const trayNow = before.tray.split(' | ').filter((row) => !row.includes('gone two'));
+    for (const key of ['blocks', 'joins', 'format', 'selected', 'done']) {
+      if (after[key] !== before[key]) problems.push(`work across a switch: ${key} was ${JSON.stringify(before[key])}, came back ${JSON.stringify(after[key])}`);
+    }
+    if (after.tray.includes('gone two') || !after.tray.includes('second two')) problems.push('work across a switch: the tray came back as ' + JSON.stringify(after.tray) + ' (the file that was gone should be left out, the other kept)');
+    if (trayNow.length !== 1) problems.push('work across a switch: the test tray was not as planned');
+    const pt = (() => { const w = {}; new Function('window', 'module', fs.readFileSync(path.join(RENDERER, 'strings.js'), 'utf8'))(w); return w.KitStrings; })().pt;   // the built strings: every sentence the window says, the kit's shared ones too
+    const doneText = await js(`(document.querySelector('.k-run-done-title') || {}).textContent || ''`);
+    if (doneText !== pt['Done.']) problems.push('work across a switch: the finished card says ' + JSON.stringify(doneText) + ', not ' + JSON.stringify(pt['Done.']));
+    // Used once: a plain reload does not bring it back a second time.
+    if (await js(`Object.keys(JSON.parse(window.localStorage.getItem('justcut.settings') || '{}').carry || {}).length`)) problems.push('work across a switch: the kept work was not cleared once it was used');
+  } finally {
+    dialog.showOpenDialog = realOpen;
+    dialog.showSaveDialog = realSave;
+    tidy(dir);
+  }
+}
+
+/* --- the language, picked through the footer ----------------------------- */
+
+/*
+ * The footer's menu reloads the page in the language picked. Main refuses
+ * every navigation the page starts, so a reload the page asks for itself is
+ * refused too and the window stays in English; the kit has main reload the
+ * window instead.
+ */
+async function checkLanguageSwitch(win) {
+  const js = (code) => win.webContents.executeJavaScript(code);
+  // Asked from here, one look at a time: a loop run inside the page would be
+  // lost with the page when main reloads it, and never answer.
+  const until = async (test) => {
+    for (let i = 0; i < 100; i++) {
+      try { if (await js(`(() => { try { return !!(${test}); } catch (e) { return false; } })()`)) return true; } catch (e) { /* page between loads */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  try {
+    const es = (() => { const w = {}; new Function('window', 'module', fs.readFileSync(path.join(RENDERER, 'strings.js'), 'utf8'))(w); return w.KitStrings; })().es;   // the built strings: every sentence the window says, the kit's shared ones too
+    const spanish = es['Choose videos'];
+    await js(`window.localStorage.clear()`);
+    await js(`document.getElementById('language').click()`);
+    await js(`document.querySelector('.k-menu [data-value="es"]').click()`);
+    const changed = await until(`document.getElementById('browse').textContent === ${JSON.stringify(spanish)}`);
+    if (!changed) return problems.push('language switch: picking Español in the footer did not change the window: it still says ' + JSON.stringify(await js(`document.getElementById('browse').textContent`)));
+    const lang = await js(`document.documentElement.lang`);
+    if (lang !== 'es') problems.push('language switch: the page language after the switch is ' + lang);
+    await checkWorkSurvivesSwitch(win);
+  } catch (err) {
+    problems.push('language switch: ' + (err && err.stack || err));
+  } finally {
+    // Put it back, so nothing after this runs in Spanish.
+    try { await win.webContents.executeJavaScript(`window.localStorage.clear()`); } catch { /* the page is between loads */ }
+  }
+}
+
 app.whenReady().then(async () => {
   main.serveMedia();
 
@@ -683,6 +903,14 @@ app.whenReady().then(async () => {
       version: bridge.version,
       footerText: (document.querySelector('footer') || {}).textContent || '',
       footerOrder: [...(document.querySelector('footer') || { children: [] }).children].map((n) => n.className),
+      // The licences lead the left place, which the language shares.
+      footerLeftFirst: ((document.querySelector('footer > .k-footer-start') || {}).firstElementChild || {}).id || null,
+      // The language button is there only when there is a choice to make: with
+      // English alone it is absent.
+      offered: window.Kit.offered().map(([code]) => code),
+      languageButton: !!document.getElementById('language'),
+      // plan, a separate script here, says its sentences in the window's words.
+      planWords: window.JustCutPlan.words().t === window.Kit.t && window.JustCutPlan.words().tn === window.Kit.tn,
       startVersion: (document.querySelector('.k-start-head .k-version') || {}).textContent || null,
       extra: Object.keys(bridge).filter((k) => !${JSON.stringify(BRIDGE)}.includes(k)),
       mediaUrl: typeof bridge.fileUrl === 'function' ? bridge.fileUrl('/tmp/a b.mp4') : null,
@@ -712,7 +940,14 @@ app.whenReady().then(async () => {
   if (checks.version !== pkgVersion) problems.push(`the bridge's version is ${checks.version}, package.json says ${pkgVersion}`);
   // The version is at the top only (decided 2026-11-20); the footer is licences, promise, credit.
   if (checks.footerText.includes(pkgVersion)) problems.push('the footer still shows the version: ' + checks.footerText);
-  if (checks.footerOrder.join(' ') !== 'k-footer-licences k-footer-promise k-footer-credit') problems.push('the footer is not licences, promise, credit: ' + checks.footerOrder.join(' '));
+  if (checks.footerOrder.join(' ') !== 'k-footer-start k-footer-promise k-footer-credit' || checks.footerLeftFirst !== 'licences') {
+    problems.push('the footer is not the licences (with the language), then the promise, then the credit: ' + checks.footerOrder.join(' ') + ' / ' + checks.footerLeftFirst);
+  }
+  if (checks.languageButton !== (checks.offered.length > 1)) problems.push(`the language button should show only when more than one language is offered: ${checks.offered.join(', ')} / ${checks.languageButton}`);
+  if (!checks.planWords) problems.push('plan does not say its sentences in the window\'s words (plan.useWords(Kit) in app.js)');
+  // The main side answers the language it is told (kit/lang.cjs through the bridge).
+  const told = await win.webContents.executeJavaScript(`window.justcut.language('en')`);
+  if (told !== 'en') problems.push('main did not take the window\'s language: ' + told);
   // A pre-release build says so beside its coming version (decided 2026-11-20).
   const label = /-/.test(pkgVersion) ? `${pkgVersion.split('-')[0]} (pre-release)` : pkgVersion;
   if (checks.startVersion !== label) problems.push('the start screen does not show ' + label + ': ' + checks.startVersion);
@@ -796,6 +1031,7 @@ app.whenReady().then(async () => {
   await checkStatesAndVeil(win);
   await checkCancel(win);
   await checkOldSetting(win);
+  await checkLanguageSwitch(win);
 
   if (shot) fs.writeFileSync(shot, (await win.webContents.capturePage()).toPNG());
 

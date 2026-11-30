@@ -13,6 +13,11 @@ right on the first go.
 **Version 1.0.0**, the first release: a desktop app for Mac, Windows and
 Linux, and a command line on npm.
 
+Pictures and short clips of it, the newest set for each release, are in its
+press kit on ponderdev.com:
+[press-kit/justcut/manifest.json](https://ponderdev.com/press-kit/justcut/manifest.json)
+lists every one with its address.
+
 ## What it does
 
 - **Trim** each clip to the part worth keeping, from either end.
@@ -246,10 +251,15 @@ The package carries an agent skill, `agents/skills/justcut/SKILL.md`, that
 tells an AI assistant when to reach for Just Cut and how to drive it. Installing
 the command line with `npm install -g` links it in for the assistants set up on
 the machine: into Claude Code's skills folder (`~/.claude/skills/justcut`, or
-under `$CLAUDE_CONFIG_DIR`), and into `~/.agents/skills/justcut`, the shared
-folder that Codex, Gemini CLI, Copilot, Cursor, OpenCode, Amp and Goose read.
-Updating the package updates the skill with it. It never replaces a folder or
-a link that is already there, and `npm install -g --ignore-scripts` skips it.
+under `$CLAUDE_CONFIG_DIR`) when that folder exists, and into
+`~/.agents/skills/justcut`, the shared folder that Codex, Gemini CLI, Copilot,
+Cursor, OpenCode, Amp and Goose read, only when `~/.agents` is there or one of
+those assistants has its own folder (`~/.codex`, `~/.gemini`, `~/.copilot`,
+`~/.cursor`, or `opencode`, `amp` or `goose` under `~/.config`). With Claude Code
+alone, only the Claude link is made. Updating the package updates the skill with
+it. It never replaces a folder, or a link of your own (even a broken one); the
+one link it does replace is the one an earlier install of Just Cut left, and
+`npm install -g --ignore-scripts` skips it.
 After uninstalling, remove the leftover links with
 `rm ~/.claude/skills/justcut ~/.agents/skills/justcut`.
 
@@ -315,7 +325,7 @@ The two versions share their settings: "Don't ask again" ticked in one holds in 
 
 ## Licences
 
-Built with kit 1.0.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.1.0, the parts every Just tool shares (the start screen, the
 footer, the folder intake), from PonderDev's tools workshop. The app's licences
 page and `justcut --describe` (`"kit"`) say the same.
 

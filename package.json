@@ -1,7 +1,7 @@
 {
   "name": "justcut",
   "productName": "Just Cut",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Cut a video down and put the pieces in order. Trim, split, reorder and reframe, entirely on your own machine.",
   "author": {
     "name": "PonderDev",
@@ -27,7 +27,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/plan.test.cjs && node test/render.test.cjs && node test/safety.test.cjs && node test/cancel.test.cjs && node test/cli.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/linux-launcher.test.cjs",
+    "test": "node test/plan.test.cjs && node test/render.test.cjs && node test/safety.test.cjs && node test/cancel.test.cjs && node test/cli.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/linux-launcher.test.cjs && node test/words.test.cjs",
     "test:cli": "node test/cli.test.cjs && node test/contract.test.cjs",
     "test:window": "node scripts/electron.cjs test/window.test.cjs",
     "test:all": "npm test && npm run test:window",

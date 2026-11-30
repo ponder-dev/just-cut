@@ -86,6 +86,34 @@ const DEFAULT_PROJECT = {
   pan: { x: 0.5, y: 0.5 },
 };
 
+/*
+ * The sentences this file and the engine say to a person go through
+ * planWords.t, so the window can have them in its language. Until someone
+ * hands over other words they are the English, filled in exactly as a
+ * template string would be, which is what the command line prints: it stays
+ * English on purpose (its output is read by scripts and assistants), so it
+ * never calls useWords and its output does not change by a byte. The window
+ * (app.js, with Kit) and the main side (with its kit language) each call
+ * useWords, so what they show or send is translated.
+ */
+const englishFill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+const english = {
+  t: (source, vars) => englishFill(source, vars),   // strings: passes on
+  tn: (n, one, other, vars = {}) => englishFill(n === 1 ? one : other, Object.assign({ n: String(n) }, vars)),
+};
+let planWords = english;
+
+/** Hand over the words to say things in: { t, tn }, as the kit gives them. */
+function useWords(w) {
+  planWords = w && typeof w.t === 'function' && typeof w.tn === 'function' ? { t: w.t, tn: w.tn } : english;
+  return planWords;
+}
+
+/** The words in use now, for the engine, which says things through the same hook. */
+function words() {
+  return planWords;
+}
+
 // ---------- small numeric helpers ----------
 
 function num(value, fallback) {
@@ -353,12 +381,12 @@ function validate(project, measurements) {
   const measured = measurements && Array.isArray(measurements.clips) ? measurements.clips : [];
 
   if (!clips.length) {
-    problems.push({ level: 'error', message: 'There is nothing on the timeline yet.' });
+    problems.push({ level: 'error', message: planWords.t('There is nothing on the timeline yet.') });
     return problems;
   }
 
   if (p.format && !FORMATS[p.format]) {
-    problems.push({ level: 'error', message: `"${p.format}" is not a shape this can export to.` });
+    problems.push({ level: 'error', message: planWords.t('"{format}" is not a shape this can export to.', { format: p.format }) });
   }
 
   clips.forEach((clip, i) => {
@@ -366,54 +394,58 @@ function validate(project, measurements) {
     const m = measured[i] || null;
 
     if (!clip.src) {
-      problems.push({ level: 'error', message: `Clip ${n} has no file behind it.` });
+      problems.push({ level: 'error', message: planWords.t('Clip {n} has no file behind it.', { n }) });
     }
 
     const from = num(clip.in, NaN);
     const to = num(clip.out, NaN);
     if (!Number.isFinite(from) || !Number.isFinite(to)) {
-      problems.push({ level: 'error', message: `Clip ${n} has no trim points.` });
+      problems.push({ level: 'error', message: planWords.t('Clip {n} has no trim points.', { n }) });
     } else {
       if (from < 0) {
-        problems.push({ level: 'error', message: `Clip ${n} starts before the beginning of its file.` });
+        problems.push({ level: 'error', message: planWords.t('Clip {n} starts before the beginning of its file.', { n }) });
       }
       if (to <= from) {
-        problems.push({ level: 'error', message: `Clip ${n} ends where it starts, so there is nothing in it.` });
+        problems.push({ level: 'error', message: planWords.t('Clip {n} ends where it starts, so there is nothing in it.', { n }) });
       } else if (m && num(m.duration, 0) > 0 && to > num(m.duration, 0) + DURATION_SLOP) {
         problems.push({
           level: 'error',
-          message: `Clip ${n} is trimmed to ${to.toFixed(2)}s but its file is only ${num(m.duration, 0).toFixed(2)}s long.`,
+          message: planWords.t('Clip {n} is trimmed to {trimmed}s but its file is only {length}s long.', { n, trimmed: to.toFixed(2), length: num(m.duration, 0).toFixed(2) }),
         });
       }
     }
 
     const speed = num(clip.speed, 1);
     if (!(speed > 0)) {
-      problems.push({ level: 'error', message: `Clip ${n} has a speed of zero or less, which is not a speed.` });
+      problems.push({ level: 'error', message: planWords.t('Clip {n} has a speed of zero or less, which is not a speed.', { n }) });
     } else if (speed < SPEED_MIN || speed > SPEED_MAX) {
       problems.push({
         level: 'error',
-        message: `Clip ${n} is set to ${speed}x, outside the ${SPEED_MIN}x to ${SPEED_MAX}x this can export.`,
+        message: planWords.t('Clip {n} is set to {speed}x, outside the {min}x to {max}x this can export.', { n, speed, min: SPEED_MIN, max: SPEED_MAX }),
       });
     } else if (speed < SPEED_COMFORTABLE_MIN || speed > SPEED_COMFORTABLE_MAX) {
       problems.push({
         level: 'warning',
-        message: `Clip ${n} is set to ${speed}x, far enough from normal that the sound will be strange.`,
+        message: planWords.t('Clip {n} is set to {speed}x, far enough from normal that the sound will be strange.', { n, speed }),
       });
     }
 
     const kind = clip.transition == null ? TRANSITIONS[DEFAULT_TRANSITION] : TRANSITIONS[clip.transition];
     if (!kind) {
-      problems.push({ level: 'warning', message: `Clip ${n} asks for a "${clip.transition}" join, which is not one of these, so it will be a cut.` });
+      problems.push({ level: 'warning', message: planWords.t('Clip {n} asks for a "{join}" join, which is not one of these, so it will be a cut.', { n, join: clip.transition }) });
     } else if (i === 0 && kind.xfade) {
-      problems.push({ level: 'warning', message: 'The first clip has nothing before it to blend with, so it will start on a cut.' });
+      problems.push({ level: 'warning', message: planWords.t('The first clip has nothing before it to blend with, so it will start on a cut.') });
     } else if (i > 0 && kind.xfade) {
       const wanted = requestedFade(clip);
       const room = Math.min(clipDuration(clip), clipDuration(clips[i - 1])) / 2;
       if (wanted > room + 1e-9) {
+        // One whole sentence for each kind of join, so each reads right in any language.
+        const vars = { n, seconds: room.toFixed(2) };
         problems.push({
           level: 'warning',
-          message: `The ${kind.label.toLowerCase()} into clip ${n} is longer than the clips it joins, so it will be shortened to ${room.toFixed(2)}s.`,
+          message: kind === TRANSITIONS.slide
+            ? planWords.t('The slide into clip {n} is longer than the clips it joins, so it will be shortened to {seconds}s.', vars)
+            : planWords.t('The fade into clip {n} is longer than the clips it joins, so it will be shortened to {seconds}s.', vars),
         });
       }
     }
@@ -429,10 +461,12 @@ function validate(project, measurements) {
      * publish a video that only plays out of one ear.
      */
     if (m && (m.channelFix === 'left' || m.channelFix === 'right')) {
-      const name = baseName(clip.src) || `clip ${n}`;
+      const name = baseName(clip.src);
       problems.push({
         level: 'warning',
-        message: `The audio on ${name} is only on one channel. Just Sound can fix that.`,
+        message: name
+          ? planWords.t('The audio on {name} is only on one channel. Just Sound can fix that.', { name })
+          : planWords.t('The audio on clip {n} is only on one channel. Just Sound can fix that.', { n }),
       });
     }
   });
@@ -446,7 +480,7 @@ function validate(project, measurements) {
   if (rates.length > 1 && Math.max(...rates) - Math.min(...rates) > 1) {
     problems.push({
       level: 'warning',
-      message: `These clips run at different frame rates (${Math.min(...rates)} up to ${Math.max(...rates)}), so some will be resampled to match.`,
+      message: planWords.t('These clips run at different frame rates ({low} up to {high}), so some will be resampled to match.', { low: Math.min(...rates), high: Math.max(...rates) }),
     });
   }
 
@@ -612,6 +646,8 @@ const api = {
   outputPath,
   isSafeOutput,
   isDeviceName,
+  useWords,
+  words,
 };
 
 // Guarded so the same file can be pulled into the renderer with a <script>

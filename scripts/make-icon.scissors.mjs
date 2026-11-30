@@ -5,9 +5,7 @@
  * for the reason that matters: it described the output rather than the act.
  * Somebody looking at a Dock has to know what the tool does to a video, and
  * "cut" has one universally understood object. Film strips are what the file
- * is, scissors are what the tool is. That generator is kept beside this one as
- * make-icon.filmsplice.mjs, and the clapperboard, which belongs to Just Edit,
- * is kept as make-icon.clapperboard.mjs. Nothing builds from either.
+ * is, scissors are what the tool is.
  *
  * Scissors also solve the silhouette problem the film strip was chosen for. An
  * X of two blades with two rings under it is the only crossing shape in the

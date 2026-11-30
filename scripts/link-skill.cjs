@@ -17,7 +17,8 @@
 // install is global (npm install -g), never in a project's node_modules or a
 // checkout of this repo. In each place it links only when nothing is there or
 // the link is one an earlier npm install of this tool left (an older Node,
-// say); a folder, a file, or a link to anywhere else is left exactly as it is.
+// say, or one whose package has since been uninstalled); a folder, a file, or
+// a link to anywhere else is left exactly as it is, even a broken one.
 //
 // The link points into the installed package, so updating the package updates
 // the skill with no further step. It never fails the install: npm install
@@ -71,7 +72,10 @@ function link(source, skills, id) {
   if (st) {
     const old = path.resolve(skills, fs.readlinkSync(dest));
     if (old === source) return;
-    if (fs.existsSync(old) && !isOurs(old, id)) {
+    // A link of the person's own stays, even one whose folder has moved or is
+    // not mounted right now. Only a link an earlier install of this tool left
+    // (which can dangle once that install is gone) is replaced.
+    if (!isOurs(old, id)) {
       say(`${id}: ${dest} links to ${old}, so it was left alone.`);
       return;
     }

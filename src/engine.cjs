@@ -109,12 +109,17 @@ function control() {
   };
 }
 
-const cancelledError = () => Object.assign(new Error('Cancelled'), { cancelled: true });
+// What this file says to a person goes through plan's words (plan.useWords):
+// English for the command line, the window's language once main hands its
+// words over. ffmpeg's and ffprobe's own lines are passed on as they wrote them.
+const say = () => plan.words();
+
+const cancelledError = () => Object.assign(new Error(say().t('Cancelled')), { cancelled: true });
 
 // Seconds are written to milliseconds everywhere. ffmpeg parses more, but three
 // places is below a frame at any sane rate and it keeps the graph readable when
 // something goes wrong and you have to read it.
-const t = (n) => Number(n).toFixed(3);
+const sec = (n) => Number(n).toFixed(3);
 
 /*
  * The frame rate of the export.
@@ -144,7 +149,7 @@ function targetFps(measurements, opts = {}) {
  */
 function buildRender(project, measurements, opts = {}) {
   const clips = (project && project.clips) || [];
-  if (!clips.length) throw new Error('There is nothing on the timeline yet');
+  if (!clips.length) throw new Error(say().t('There is nothing on the timeline yet'));
 
   const sizes = (measurements && measurements.clips) || [];
   const o = { ...DEFAULTS, ...opts };
@@ -201,7 +206,7 @@ function buildRender(project, measurements, opts = {}) {
      * follows a cut wrote nothing at all.
      */
     F.push(
-      `[${i}:v]trim=start=${t(c.in)}:end=${t(c.out)},` +
+      `[${i}:v]trim=start=${sec(c.in)}:end=${sec(c.out)},` +
       `setpts=(PTS-STARTPTS)/${speed.toFixed(4)},fps=${FPS},` +
       `scale=${W}:${H}:force_original_aspect_ratio=increase,` +
       `crop=${W}:${H}:x='(iw-ow)*${panX.toFixed(3)}':y='(ih-oh)*${panY.toFixed(3)}',` +
@@ -216,16 +221,16 @@ function buildRender(project, measurements, opts = {}) {
       // Padded and cut to the picture's length, because phone audio often
       // ends a few frames early, and a short leg would make every later clip's
       // sound run ahead of its picture.
-      const length = t(plan.clipDuration(c));
+      const length = sec(plan.clipDuration(c));
       const chain = [...tempo, AUDIO_CONFORM, `apad=whole_dur=${length}`, `atrim=0:${length}`].join(',');
       F.push(
-        `[${i}:a]atrim=start=${t(c.in)}:end=${t(c.out)},asetpts=PTS-STARTPTS,` +
+        `[${i}:a]atrim=start=${sec(c.in)}:end=${sec(c.out)},asetpts=PTS-STARTPTS,` +
         `${chain}[a${i}]`
       );
     } else {
       // A clip with no sound still needs a stream, or concat drops the audio
       // from that point on and the rest of the video plays silent.
-      F.push(`anullsrc=r=${AUDIO_RATE}:cl=stereo,atrim=0:${t(plan.clipDuration(c))}[a${i}]`);
+      F.push(`anullsrc=r=${AUDIO_RATE}:cl=stereo,atrim=0:${sec(plan.clipDuration(c))}[a${i}]`);
     }
   });
 
@@ -253,10 +258,10 @@ function buildRender(project, measurements, opts = {}) {
      * overlap under half a millisecond would print as duration=0.000 and
      * xfade rejects that. It is a cut in every sense that matters.
      */
-    const overlap = t(plan.fadeDur(c, clips[j]));
+    const overlap = sec(plan.fadeDur(c, clips[j]));
 
     if (kind && kind.xfade && Number(overlap) > 0) {
-      F.push(`[${vcur}][v${i}]xfade=transition=${kind.xfade}:duration=${overlap}:offset=${t(starts[i])}[vx${i}]`);
+      F.push(`[${vcur}][v${i}]xfade=transition=${kind.xfade}:duration=${overlap}:offset=${sec(starts[i])}[vx${i}]`);
       F.push(`[${acur}][a${i}]acrossfade=d=${overlap}[ax${i}]`);
     } else {
       F.push(`[${vcur}][${acur}][v${i}][a${i}]concat=n=2:v=1:a=1[vx${i}][ax${i}]`);
@@ -275,7 +280,7 @@ function buildRender(project, measurements, opts = {}) {
     '-map', `[${vcur}]`, '-map', `[${acur}]`,
     ...codecArgs(o),
     '-movflags', '+faststart',
-    '-t', t(totalDur),
+    '-t', sec(totalDur),
   ];
 
   return { args, totalDur };
@@ -378,19 +383,21 @@ async function probeOne(ffprobe, file, ctl) {
       .filter((l) => l && !/^\[[^\]]* @ 0x[0-9a-f]+\]/i.test(l));
     const last = plain.length ? plain[plain.length - 1] : '';
     const reason = last.startsWith(`${file}: `) ? last.slice(file.length + 2) : last;
-    throw new Error(`${path.basename(file)} could not be read${reason ? `: ${reason}` : '.'}`);
+    throw new Error(reason
+      ? say().t('{name} could not be read: {reason}', { name: path.basename(file), reason })
+      : say().t('{name} could not be read.', { name: path.basename(file) }));
   }
 
   const info = JSON.parse(out);
   const video = (info.streams || []).find((s) => s.codec_type === 'video');
   const audio = (info.streams || []).find((s) => s.codec_type === 'audio');
-  if (!video) throw new Error(`There is no picture in ${path.basename(file)}`);
+  if (!video) throw new Error(say().t('There is no picture in {name}', { name: path.basename(file) }));
 
   // ffprobe "reads" a file that only looks like an image (a broken JPEG) and
   // reports a 0x0 picture, which ffmpeg then fails on mid-export with raw
   // output that never says which clip was bad. Said here, it is named.
   if (!(Number(video.width) > 0 && Number(video.height) > 0)) {
-    throw new Error(`${path.basename(file)} could not be read: there is no picture in it that can be read.`);
+    throw new Error(say().t('{name} could not be read: there is no picture in it that can be read.', { name: path.basename(file) }));
   }
   // A still picture (image2, or a *_pipe image format when the name does not
   // say jpg or png) opens as a video one frame long, and exported as a 0.04
@@ -398,7 +405,7 @@ async function probeOne(ffprobe, file, ctl) {
   // moves, so it is still a clip.
   const formatName = String((info.format && info.format.format_name) || '');
   if (formatName === 'image2' || /_pipe$/.test(formatName)) {
-    throw new Error(`${path.basename(file)} is a picture, not a video. Just Cut cuts video clips.`);
+    throw new Error(say().t('{name} is a picture, not a video. Just Cut cuts video clips.', { name: path.basename(file) }));
   }
 
   // avg_frame_rate first: r_frame_rate is the timebase guess, and on variable
@@ -514,7 +521,7 @@ function run(bin, args, { onProgress, durationSec, ctl } = {}) {
       if (ctl && ctl.cancelled) return reject(cancelledError());
       if (code !== 0) {
         const why = stderr.trim().split('\n').filter(Boolean).slice(-3).join('\n');
-        return reject(new Error(why || `ffmpeg exited with ${code}`));
+        return reject(new Error(why || say().t('ffmpeg exited with {code}', { code })));
       }
       resolve();
     });
@@ -557,7 +564,7 @@ function renameSoon(from, to) {
       const locked = err && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES');
       if (!locked || attempt >= 9) {
         throw Object.assign(
-          new Error(`The export finished but could not be moved into place (${err.code || err.message}). It is at ${from}`),
+          new Error(say().t('The export finished but could not be moved into place ({reason}). It is at {path}', { reason: err.code || err.message, path: from })),
           { partial: from });
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200 * (attempt + 1));
@@ -567,19 +574,19 @@ function renameSoon(from, to) {
 
 async function render(ffmpeg, project, measurements, opts = {}, onProgress = () => {}) {
   const out = opts.out;
-  if (!out) throw new Error('Nowhere to save to');
+  if (!out) throw new Error(say().t('Nowhere to save to'));
 
   const problems = plan.validate(project, measurements).filter((p) => p.level === 'error');
   if (problems.length) throw new Error(problems[0].message);
 
   const sources = (project.clips || []).map((c) => c.src);
   if (plan.isDeviceName(out)) {
-    throw new Error(`${path.basename(out)} is a name Windows keeps for a device, so nothing would be saved. Choose another name.`);
+    throw new Error(say().t('{name} is a name Windows keeps for a device, so nothing would be saved. Choose another name.', { name: path.basename(out) }));
   }
   if (!plan.isSafeOutput(out, sources)) {
-    throw new Error('That would write over one of your own clips');
+    throw new Error(say().t('That would write over one of your own clips'));
   }
-  if (fs.existsSync(out)) throw new Error('There is already a file there');
+  if (fs.existsSync(out)) throw new Error(say().t('There is already a file there'));
 
   const ctl = opts.ctl || control();
   const { args, totalDur } = buildRender(project, measurements, opts);
@@ -591,7 +598,7 @@ async function render(ffmpeg, project, measurements, opts = {}, onProgress = () 
     await run(ffmpeg, [...args, tmp], {
       durationSec: totalDur,
       ctl,
-      onProgress: (v) => onProgress({ stage: 'Exporting', progress: v }),
+      onProgress: (v) => onProgress({ stage: say().t('Exporting'), progress: v }),
     });
   } catch (err) {
     // A failed or cancelled encode leaves a part file worth nothing, and it is
@@ -618,13 +625,13 @@ async function render(ffmpeg, project, measurements, opts = {}, onProgress = () 
    */
   if (fs.existsSync(out)) {
     throw Object.assign(
-      new Error(`Something else wrote to ${path.basename(out)} while this was exporting, so it was left alone. Your export is at ${tmp}`),
+      new Error(say().t('Something else wrote to {name} while this was exporting, so it was left alone. Your export is at {path}', { name: path.basename(out), path: tmp })),
       { partial: tmp }
     );
   }
   renameSoon(tmp, out);
 
-  onProgress({ stage: 'Done', progress: 1 });
+  onProgress({ stage: say().t('Done'), progress: 1 });
   return { path: out, totalDur };
 }
 

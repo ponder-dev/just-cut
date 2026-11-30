@@ -116,4 +116,26 @@ test('CLAUDE_CONFIG_DIR moves the Claude link', () => {
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+test('a dangling link is replaced only when an earlier install of this tool left it', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-'));
+  const skills = path.join(home, '.claude', 'skills');
+  const dest = path.join(skills, id);
+  const env = { HOME: home, USERPROFILE: home, npm_config_global: 'true' };
+  const kind = process.platform === 'win32' ? 'junction' : 'dir';
+  try {
+    fs.mkdirSync(skills, { recursive: true });
+    // Someone's own link to a folder that is gone: theirs, left as it is.
+    const theirs = path.join(home, 'gone');
+    fs.symlinkSync(theirs, dest, kind);
+    run(env);
+    assert.strictEqual(path.resolve(skills, fs.readlinkSync(dest)), theirs, 'a broken link of someone else\'s stays');
+    // The package an earlier npm install linked, since uninstalled: ours, mended.
+    fs.unlinkSync(dest);
+    const ours = path.join(home, 'lib', 'node_modules', 'justcut', 'agents', 'skills', id);
+    fs.symlinkSync(ours, dest, kind);
+    run(env);
+    assert.strictEqual(fs.realpathSync(dest), fs.realpathSync(skillDir), 'our own dangling link is replaced');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 console.log(`skill: ${passed} passed`);

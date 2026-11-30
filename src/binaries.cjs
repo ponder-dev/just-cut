@@ -15,6 +15,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+// The app's one message here, said in the window's language through plan's
+// words (main hands them over; the command line never does, so it stays English).
+const plan = require('./plan.js');
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
@@ -65,7 +68,7 @@ function resolve(name, dirs = [], allowPath = true) {
     // and a fresh download is the fix. From a checkout it is a developer who
     // has not fetched the binaries yet.
     throw new Error(__dirname.includes('app.asar')
-      ? `This copy of Just Cut is missing its ${name}. Download Just Cut again from ponderdev.com.`
+      ? plan.words().t('This copy of Just Cut is missing its {name}. Download Just Cut again from ponderdev.com.', { name })
       : `${name} not found in vendor/ffmpeg. From a checkout, fetch it with: npm run fetch-ffmpeg`);
   }
   throw new Error(

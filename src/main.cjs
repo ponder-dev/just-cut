@@ -35,6 +35,26 @@ const { scan } = require('./kit/scan.cjs');
 // The frame: a dark title bar of the app's own on Windows and Linux, the traffic lights on a Mac.
 const { frame, dress } = require('./kit/window.cjs');
 
+// The window's language on this side too, so a picker, the licences window's
+// title and every message sent to the window say the same language as the
+// page. The window tells it the language as it starts; until then it is
+// English. plan and the engine say things through the same words, so the
+// problems, refusals and errors arrive translated (the command line never
+// hands words over, and stays English). ffmpeg's own lines are passed on as
+// they are.
+const { language } = require('./kit/lang.cjs');
+const { offerMenuEntry } = require('./kit/desktop.cjs');
+const { family } = require('./kit/family.cjs');
+const words = language({
+  ipcMain, shell,
+  strings: require('./renderer/strings.js'),
+  issues: 'https://github.com/ponder-dev/just-cut/issues',
+  tool: 'Just Cut',
+});
+plan.useWords(words);
+// "Try Just Fits": a sibling's page on ponderdev.com, by id only.
+family({ ipcMain, shell });
+
 let win = null;
 let licenceWindow = null;
 let running = null;
@@ -113,9 +133,9 @@ function requireAllowed(paths) {
     try {
       real = fs.realpathSync(path.resolve(p));
     } catch (err) {
-      throw new Error(`Cannot read ${path.basename(String(p))}`);
+      throw new Error(words.t('Cannot read {name}', { name: path.basename(String(p)) }));
     }
-    if (!allowed.has(real)) throw new Error('That file was not one you chose, so it will not be opened');
+    if (!allowed.has(real)) throw new Error(words.t('That file was not one you chose, so it will not be opened'));
   }
 }
 
@@ -277,8 +297,10 @@ function plainExportError(err, out) {
   if (!/\[[a-z]+#|@ 0x|Conversion failed|\n/.test(text)) return text;
   const lines = text.split('\n').map((l) => l.replace(/^\[[^\]]*\]\s*/, '').trim()).filter(Boolean);
   const causes = lines.filter((l) => !/^conversion failed!?$/i.test(l));
-  const last = causes.length ? causes[causes.length - 1].replace(/\.$/, '') : 'ffmpeg stopped';
-  return `Just Cut could not finish ${path.basename(String(out))}: ${last.charAt(0).toLowerCase() + last.slice(1)}. Try again, or choose another place to save it.`;
+  const last = causes.length ? causes[causes.length - 1].replace(/\.$/, '') : words.t('ffmpeg stopped');
+  return words.t('Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.', {
+    name: path.basename(String(out)), reason: last.charAt(0).toLowerCase() + last.slice(1),
+  });
 }
 
 /*
@@ -304,7 +326,7 @@ function registerHandlers() {
       properties: process.platform === 'darwin'
         ? ['openFile', 'openDirectory', 'multiSelections']
         : ['openFile', 'multiSelections'],
-      filters: [{ name: 'Video', extensions: VIDEO_EXTENSIONS }],
+      filters: [{ name: words.t('Video'), extensions: VIDEO_EXTENSIONS }],
     });
     if (r.canceled || !r.filePaths.length) return emptyGather();
     return gatherChosen(r.filePaths);
@@ -363,39 +385,39 @@ function registerHandlers() {
   ipcMain.handle('choose-output', async (_e, defaultName) => {
     const r = await dialog.showSaveDialog(win, {
       defaultPath: defaultName || 'edit.mp4',
-      filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
+      filters: [{ name: words.t('MP4 video'), extensions: ['mp4'] }],
     });
     return r.canceled || !r.filePath ? null : r.filePath;
   });
 
   ipcMain.handle('export', async (_e, { project, out }) => {
-    if (running) return { ok: false, error: 'An export is already running' };
+    if (running) return { ok: false, error: words.t('An export is already running') };
     try {
       const files = (project && project.clips ? project.clips : []).map((c) => c.src);
-      if (!files.length) throw new Error('There is nothing on the timeline yet');
+      if (!files.length) throw new Error(words.t('There is nothing on the timeline yet'));
       requireAllowed(files);
 
       // Second of the three places this is checked, and the one the app goes
       // through. A save dialog will happily offer a file that already exists,
       // so the refusal has to live behind it rather than in it.
       if (plan.isDeviceName(out)) {
-        throw new Error(`${path.basename(String(out))} is a name Windows keeps for a device, so nothing would be saved. Choose another name.`);
+        throw new Error(words.t('{name} is a name Windows keeps for a device, so nothing would be saved. Choose another name.', { name: path.basename(String(out)) }));
       }
       if (!plan.isSafeOutput(out, files)) {
-        throw new Error('That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.');
+        throw new Error(words.t('That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.'));
       }
       if (fs.existsSync(out)) {
-        throw new Error('There is already a file with that name, and Just Cut never writes over one. Pick another name.');
+        throw new Error(words.t('There is already a file with that name, and Just Cut never writes over one. Pick another name.'));
       }
 
       // Said in a sentence before ffmpeg is asked, because ffmpeg's own words
       // for these are several lines of its internals.
       const dir = path.dirname(String(out));
       if (!fs.existsSync(dir)) {
-        throw new Error(`The folder ${dir} is not there any more, so ${path.basename(String(out))} could not be saved. Choose another place to save it.`);
+        throw new Error(words.t('The folder {folder} is not there any more, so {name} could not be saved. Choose another place to save it.', { folder: dir, name: path.basename(String(out)) }));
       }
       try { fs.accessSync(dir, fs.constants.W_OK); } catch {
-        throw new Error(`Just Cut is not allowed to save in ${dir}. Choose another place to save it.`);
+        throw new Error(words.t('Just Cut is not allowed to save in {folder}. Choose another place to save it.', { folder: dir }));
       }
 
       const ctl = engine.control();
@@ -405,9 +427,12 @@ function registerHandlers() {
       await engine.render(binary('ffmpeg'), project, measurements, { out, ctl }, (p) => {
         if (win && !win.isDestroyed()) win.webContents.send('export-progress', p);
       });
-      return { ok: true, path: out };
+      // Its size, so the window can point to Just Fits when it is too big to send.
+      let bytes = 0;
+      try { bytes = fs.statSync(out).size; } catch { /* said without a size */ }
+      return { ok: true, path: out, bytes };
     } catch (err) {
-      if (err && err.cancelled) return { ok: false, cancelled: true, error: 'Cancelled' };
+      if (err && err.cancelled) return { ok: false, cancelled: true, error: words.t('Cancelled') };
       return { ok: false, error: plainExportError(err, out) };
     } finally {
       running = null;
@@ -442,7 +467,7 @@ function registerHandlers() {
     licenceWindow = new BrowserWindow({
       width: 720,
       height: 680,
-      title: 'Licences and credits',
+      title: words.t('Licences and credits'),
       ...frame(),
       webPreferences: { contextIsolation: true, nodeIntegration: false },
     });
@@ -481,6 +506,11 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   wireHistoryKeys(win.webContents);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // A Linux AppImage asks once to be in the applications menu. After the
+  // page has told main its language, so the question is in it.
+  win.webContents.once('did-finish-load', () => {
+    setTimeout(() => { offerMenuEntry({ app, dialog, win, words }).catch(() => {}); }, 1500);
+  });
 }
 
 // A test sets JUST_TEST_NO_WINDOW so requiring this file registers the

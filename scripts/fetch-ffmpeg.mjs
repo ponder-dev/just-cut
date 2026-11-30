@@ -36,27 +36,21 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const vendor = path.join(here, '..', 'vendor', 'ffmpeg');
 
-// evermeet publishes GPL mac builds and a JSON endpoint giving the current
-// URL, so we ask rather than hardcode a version that will rot.
-const MAC_INFO = (tool) => `https://evermeet.cx/ffmpeg/info/${tool}/release`;
-
-// evermeet is x86_64 only. osxexperts publishes the Apple Silicon builds, with
-// a SHA-256 for each, so those are checked before anything is installed.
-//
-// The published hash is of the binary inside the zip, not of the zip, and this
-// checks the same thing for a reason: a zip is not byte stable. It carries
-// timestamps, filesystem attributes and a compressor version, so the same
-// binary rezipped gives a different hash and a hash of the archive would go
-// stale without the thing we actually care about changing. The binary is the
-// artefact being trusted, so the binary is what gets hashed.
-const MAC_ARM = {
-  ffmpeg: {
-    url: 'https://www.osxexperts.net/ffmpeg9arm.zip',
-    sha256: '591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e',
+// The Mac builds come from our own copies of the exact published files, at
+// github.com/ponder-dev/ffmpeg-builds (where each came from, its configure line,
+// FFmpeg's source), so no third party's download page can break a build. Each is
+// the plain binary, checked against its SHA-256 here before it is installed.
+// Their publishers, for the record: evermeet.cx (Intel, FFmpeg 9.1) and
+// osxexperts.net (Apple silicon, FFmpeg 9.0, no longer served there).
+const MAC_BUILDS = 'https://github.com/ponder-dev/ffmpeg-builds/releases/download/macos-1/';
+const MAC = {
+  x64: {
+    ffmpeg: { file: 'ffmpeg-9.1-darwin-x64', sha256: '1e3026f19f8b8d67c5fa0987aa3bac376d45c7b0e0485dc22515fc011546f8c2' },
+    ffprobe: { file: 'ffprobe-9.1-darwin-x64', sha256: '272759075855b9d34a37b60dfef2274f599f12fe97735019aa5c763a2bf89e75' },
   },
-  ffprobe: {
-    url: 'https://www.osxexperts.net/ffprobe9arm.zip',
-    sha256: 'e11c17e8200b3ee4c4c186d245e2b4053f01d56957336c1817fca0b997469106',
+  arm64: {
+    ffmpeg: { file: 'ffmpeg-9.0-darwin-arm64', sha256: '591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e' },
+    ffprobe: { file: 'ffprobe-9.0-darwin-arm64', sha256: 'e11c17e8200b3ee4c4c186d245e2b4053f01d56957336c1817fca0b997469106' },
   },
 };
 
@@ -234,40 +228,22 @@ async function macTool(tool, arch) {
     return check(target, tool, 'darwin', arch, false);
   }
 
-  if (arch === 'arm64') {
-    const { url, sha256 } = MAC_ARM[tool];
-    const tmp = path.join(os.tmpdir(), `${tool}-arm-${Date.now()}`);
-    fs.mkdirSync(tmp, { recursive: true });
-    console.log(`  fetching ${tool} for mac arm64`);
-    sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '900', '-o', path.join(tmp, 'a.zip'), url]);
-    unzip(path.join(tmp, 'a.zip'), tmp);
-
-    const got = createHash('sha256').update(fs.readFileSync(path.join(tmp, tool))).digest('hex');
-    if (got !== sha256) {
-      fs.rmSync(tmp, { recursive: true, force: true });
-      throw new Error(
-        `${tool}-darwin-arm64 checksum mismatch.\n  expected ${sha256}\n  got      ${got}\n` +
-        'Refusing to install it. Either the publisher rebuilt it, in which case update\n' +
-        'the hash above after checking the site, or something is wrong.',
-      );
-    }
-
-    fs.copyFileSync(path.join(tmp, tool), target);
-    fs.chmodSync(target, 0o755);
-    fs.rmSync(tmp, { recursive: true, force: true });
-    console.log(`  ${tool}-darwin-arm64 checksum ok`);
-    return check(target, tool, 'darwin', arch, true);
+  const { file, sha256 } = MAC[arch][tool];
+  const tmp = path.join(os.tmpdir(), `${tool}-${arch}-${process.pid}-${Date.now()}`);
+  console.log(`  fetching ${file}`);
+  sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '900', '-o', tmp, MAC_BUILDS + file]);
+  const got = createHash('sha256').update(fs.readFileSync(tmp)).digest('hex');
+  if (got !== sha256) {
+    fs.rmSync(tmp, { force: true });
+    throw new Error(
+      `${tool}-darwin-${arch} checksum mismatch.\n  expected ${sha256}\n  got      ${got}\n` +
+      'Refusing to install it: the file at our own address should never change.',
+    );
   }
-
-  const info = JSON.parse(sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '60', MAC_INFO(tool)]));
-  const url = info.download.zip.url;
-  const tmp = path.join(os.tmpdir(), `${tool}-${Date.now()}.zip`);
-  console.log(`  fetching ${tool} ${info.version} for mac ${arch}`);
-  sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '600', '-o', tmp, url]);
-  unzip(tmp, vendor);
-  fs.renameSync(path.join(vendor, tool), target);
+  fs.copyFileSync(tmp, target);
   fs.chmodSync(target, 0o755);
-  fs.unlinkSync(tmp);
+  fs.rmSync(tmp, { force: true });
+  console.log(`  ${tool}-darwin-${arch} checksum ok`);
   return check(target, tool, 'darwin', arch, true);
 }
 

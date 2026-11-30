@@ -29,6 +29,22 @@ if (!plan) {
 
 const bridge = window.justcut;
 
+/* The language first, before anything shows a word: main is told it (so its
+   pickers and messages follow), and plan, a separate script here, says its
+   sentences in it too. Every word this file shows goes through t and tn (the
+   English sentence is the key), and what it hands the kit's parts is already
+   translated: the kit does not translate what it is given. The small number
+   helpers below (clock, mmss, secs, rate) are left as they are. */
+Kit.languages({
+  tell: bridge.language,
+  mistake: bridge.translationMistake,
+  busy: () => busy || measuring > 0 || bringingBack,
+  reload: bridge.reloadWindow,
+  keep: () => keepForSwitch(),
+});
+plan.useWords(Kit);
+const { t, tn } = Kit;
+
 /* One wrapper per plan function, so if a signature ever moves there is exactly
    one line to change rather than thirty call sites. targetSize and cropRect are
    handed the first clip as a second argument: that is where the source size
@@ -99,13 +115,15 @@ const project = {
 };
 
 const JOINS = ['cut', 'fade', 'slide'];
-const JOIN_LABEL = { cut: 'Cut', fade: 'Fade', slide: 'Slide' };
+const JOIN_LABEL = { cut: t('Cut'), fade: t('Fade'), slide: t('Slide') };
 const MIN_CLIP = 0.15;   // seconds of source, so a block can never reach zero
 
 let selected = -1;       // which clip the side panel is describing
 let playhead = 0;        // seconds into the finished video
 let playing = false;
 let busy = false;        // an export is running
+let measuring = 0;       // files being measured, so the language is not switched under them
+let bringingBack = false; // the work kept across a language switch is being put back
 let showing = -1;        // which clip the <video> element currently holds
 let pending = null;      // a seek waiting for the video to finish loading
 let scrubbing = false;
@@ -185,13 +203,13 @@ function clipNodeAt(i) { return el('track').querySelector('.clip[data-i="' + i +
 const start = Kit.start(el('start'), {
   name: 'Just Cut',
   version: bridge.version,
-  line: 'Cut a video down and put the pieces in order.',
+  line: t('Cut a video down and put the pieces in order.'),
   icon: 'clapper',
-  say: 'Drop videos or a folder here',
-  choose: 'Choose videos',
-  takes: 'MP4, MOV, M4V, MKV, WebM and AVI, or a folder of them. One video goes on the timeline, several wait in the tray.',
+  say: t('Drop videos or a folder here'),
+  choose: t('Choose videos'),
+  takes: t('MP4, MOV, M4V, MKV, WebM and AVI, or a folder of them. One video goes on the timeline, several wait in the tray.'),
   onChoose: () => browse(),
-  also: bridge.folderButton ? { label: 'Choose a folder', onClick: () => browseFolder() } : null,
+  also: bridge.folderButton ? { label: t('Choose a folder'), onClick: () => browseFolder() } : null,
   skill: {
     copy: () => bridge.skillText(),
     about: () => bridge.openHowItWorks(),
@@ -214,13 +232,23 @@ run.buttons.reveal.id = 'reveal';
 run.buttons.again.id = 'again';
 run.buttons.retry.id = 'retry';
 let lastExport = null;
+let lastDone = null;   // what the done card says, kept so a language switch can put it back
+// A sibling tool for what comes next: an export too big to send
+// points to Just Fits. One line under the done card, never in the way.
+const familyHint = Kit.hint(el('family-hint'), { open: (id) => bridge.openSibling(id) });
+// 25 MB, the smallest common limit for sending a file.
+const SEND_LIMIT = 25 * 1024 * 1024;
+function sizeHint(bytes) {
+  if (bytes > SEND_LIMIT) familyHint.show('justfits', t('Too big to send? Just Fits shrinks it to fit.'));
+  else familyHint.clear();
+}
 // Cancel answers at once on the screen, before main has ended anything: the
 // line says it is stopping and the button goes, so a second press is not
 // needed and nothing looks ignored while ffmpeg is being ended.
 function cancelNow() {
   if (!exporting) return;
   stopping = true;
-  run.working({ what: 'Stopping', fraction: 0, unknown: true });
+  run.working({ what: t('Stopping'), fraction: 0, unknown: true });
   run.buttons.cancel.disabled = true;
   bridge.cancelExport();
 }
@@ -234,6 +262,8 @@ function runShows(state) {
   el('clear').hidden = state === 'done';
 }
 function resetRun() {
+  lastDone = null;
+  familyHint.clear();
   run.reset();
   runShows('idle');
 }
@@ -273,10 +303,27 @@ function measured(m) {
 // (decided 2026-11-16: "I don't want them all in the timeline I want them in the
 // tray"). You drag one in, cut it, park what you keep, and build the
 // final order from the tray. Each file shows a spinner while it is measured.
+// A whole file as a clip: all of it, at normal speed.
+function newClip(path, info) {
+  return {
+    src: path,
+    name: baseName(path),
+    in: 0,
+    out: info.duration,
+    speed: 1,
+    transition: 'cut',
+    duration: info.duration,
+    w: info.w,
+    h: info.h,
+    fps: info.fps,
+    hasAudio: info.hasAudio,
+  };
+}
+
 // What the last folder added, shown under the tray until something else is added.
 let trayNote = '';
 async function addFiles(paths, from) {
-  if (busy || !paths || !paths.length) return;
+  if (busy || bringingBack || !paths || !paths.length) return;
   start.error('');
   hide('error');
   trayNote = '';
@@ -300,14 +347,17 @@ async function addFiles(paths, from) {
   };
 
   let answer;
+  measuring += 1;
   try {
     answer = await bridge.probe(paths);
   } catch (e) {
+    measuring -= 1;
     settle();
     drawTray();
     if (!project.clips.length && !tray.length) showEditor(false);
-    return complain('Those could not be read. ' + plainError(e));
+    return complain(t('Those could not be read. {reason}', { reason: plainError(e) }));
   }
+  measuring -= 1;
   settle();
   // main answers { clips }, the same shape engine.probe returns, one entry per path.
   const list = Array.isArray(answer) ? answer : (answer && answer.clips) || [];
@@ -317,19 +367,7 @@ async function addFiles(paths, from) {
     const path = m.path || paths[k];
     const info = measured(m);
     if (m.ok === false || !(info.duration > 0)) { refused.push(baseName(path)); return; }
-    (toTimeline ? project.clips : tray).push({
-      src: path,
-      name: baseName(path),
-      in: 0,
-      out: info.duration,
-      speed: 1,
-      transition: 'cut',
-      duration: info.duration,
-      w: info.w,
-      h: info.h,
-      fps: info.fps,
-      hasAudio: info.hasAudio,
-    });
+    (toTimeline ? project.clips : tray).push(newClip(path, info));
   });
 
   // A folder says how it went: how many clips came in and from where, and how
@@ -337,25 +375,28 @@ async function addFiles(paths, from) {
   if (from && from.folders) {
     const added = list.length - refused.length;
     const passed = refused.length + (from.skipped || 0);
-    if (added) {
-      trayNote = `Added ${added} ${added === 1 ? 'clip' : 'clips'}${from.name ? ' from ' + from.name : ''}`
-        + (passed ? `, skipped ${passed} it could not open` : '');
-    }
+    // Whole sentences for each case, with and without the folder's name and
+    // anything skipped, so each reads right in any language.
+    const vars = { folder: from.name, skipped: passed };
+    if (added && from.name && passed) trayNote = tn(added, 'Added {n} clip from {folder}, skipped {skipped} it could not open', 'Added {n} clips from {folder}, skipped {skipped} it could not open', vars);
+    else if (added && from.name) trayNote = tn(added, 'Added {n} clip from {folder}', 'Added {n} clips from {folder}', vars);
+    else if (added && passed) trayNote = tn(added, 'Added {n} clip, skipped {skipped} it could not open', 'Added {n} clips, skipped {skipped} it could not open', vars);
+    else if (added) trayNote = tn(added, 'Added {n} clip', 'Added {n} clips');
   }
 
   if (!project.clips.length && !tray.length) {
     drawTray();
     showEditor(false);
-    if (from && from.folders && !list.length) return complain(`No videos found in ${from.name || 'that folder'}.`);
+    if (from && from.folders && !list.length) return noVideosIn(from);
     return complain(refused.length
-      ? 'No video found in ' + refused.join(', ') + '.'
-      : 'Nothing in that could be read as video.');
+      ? t('No video found in {names}.', { names: refused.join(', ') })
+      : t('Nothing in that could be read as video.'));
   }
 
   showEditor(true);
   if (toTimeline && list.length && !refused.length) selected = project.clips.length - 1;
   afterChange();
-  if (refused.length && !trayNote) complain('Left out, no video found: ' + refused.join(', '));
+  if (refused.length && !trayNote) complain(t('Left out, no video found: {names}', { names: refused.join(', ') }));
   drawTray();
 }
 
@@ -437,7 +478,7 @@ function play() {
   if (!project.clips.length || busy) return;
   if (playhead >= total() - 0.05) seek(0);
   playing = true;
-  el('play').textContent = 'Pause';
+  el('play').textContent = t('Pause');
   refreshCutHere();
   el('video').play().catch(() => {});
   if (!raf) raf = requestAnimationFrame(tick);
@@ -445,7 +486,7 @@ function play() {
 
 function pause() {
   playing = false;
-  el('play').textContent = 'Play';
+  el('play').textContent = t('Play');
   el('video').pause();
   refreshCutHere();
 }
@@ -557,15 +598,17 @@ function rangeOf(c) {
   // A piece under a second would read "0:08 to 0:08"; tenths keep it honest.
   const a = mmss(c.in);
   const b = mmss(c.out);
-  return a === b ? clock(c.in) + ' to ' + clock(c.out) : a + ' to ' + b;
+  return a === b
+    ? t('{from} to {to}', { from: clock(c.in), to: clock(c.out) })
+    : t('{from} to {to}', { from: a, to: b });
 }
 
 function blockTitle(c) {
-  return labelOf(c) + '. Drag to move it, or onto the tray to set it aside. Double-click to jump to it.';
+  return t('{clip}. Drag to move it, or onto the tray to set it aside. Double-click to jump to it.', { clip: labelOf(c) });
 }
 
 function labelOf(c) {
-  return isWhole(c) ? c.name : c.name + ', ' + rangeOf(c);
+  return isWhole(c) ? c.name : t('{name}, {range}', { name: c.name, range: rangeOf(c) });
 }
 
 // The block's own two lines: the file on top, then its range and length, so
@@ -590,7 +633,7 @@ function clipNode(c, i) {
   const gripIn = document.createElement('span');
   gripIn.className = 'grip grip-in';
   gripIn.dataset.edge = 'in';
-  gripIn.title = 'Drag to trim the start';
+  gripIn.title = t('Drag to trim the start');
 
   const body = document.createElement('div');
   body.className = 'clip-body';
@@ -604,7 +647,7 @@ function clipNode(c, i) {
 
   const badge = document.createElement('span');
   badge.className = 'clip-speed';
-  badge.title = 'Speed in the finished video';
+  badge.title = t('Speed in the finished video');
   fillBadge(badge, c);
 
   const bar = document.createElement('span');
@@ -613,13 +656,13 @@ function clipNode(c, i) {
   const gripOut = document.createElement('span');
   gripOut.className = 'grip grip-out';
   gripOut.dataset.edge = 'out';
-  gripOut.title = 'Drag to trim the end';
+  gripOut.title = t('Drag to trim the end');
 
   const trash = document.createElement('button');
   trash.type = 'button';
   trash.className = 'clip-trash';
-  trash.title = 'Remove from the timeline (Delete)';
-  trash.setAttribute('aria-label', 'Remove ' + labelOf(c) + ' from the timeline');
+  trash.title = t('Remove from the timeline (Delete)');
+  trash.setAttribute('aria-label', t('Remove {clip} from the timeline', { clip: labelOf(c) }));
   trash.appendChild(Kit.icon('trash'));
 
   // The speed mark and the can share the block's top right corner. The inner
@@ -642,15 +685,17 @@ function joinNode(j) {
   b.type = 'button';
   b.className = 'tr tr-' + kind;
   b.dataset.j = String(j);
-  b.title = JOIN_LABEL[kind] + ': how block ' + (j + 1) + ' meets block ' + (j + 2)
-    + (kind === 'cut' ? '' : ', over ' + secs(overlapAt(j)))
-    + '. Click to choose cut, fade or slide.';
+  // One whole sentence for each kind of join, so each reads right in any language.
+  const vars = { a: j + 1, b: j + 2, seconds: secs(overlapAt(j)) };
+  b.title = kind === 'fade' ? t('Fade: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.', vars)
+    : kind === 'slide' ? t('Slide: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.', vars)
+    : t('Cut: how block {a} meets block {b}. Click to choose cut, fade or slide.', vars);
   b.setAttribute('aria-haspopup', 'menu');
   const mark = document.createElement('span');
   mark.className = 'tr-mark';
   const label = document.createElement('span');
   label.className = 'tr-word';
-  label.textContent = JOIN_LABEL[kind] || 'Cut';
+  label.textContent = JOIN_LABEL[kind] || JOIN_LABEL.cut;
   b.append(mark, label);
   return b;
 }
@@ -771,8 +816,8 @@ function drawHistory() {
   el('undo').disabled = busy || !history.undo.length;
   el('redo').disabled = busy || !history.redo.length;
   const mac = /Mac/.test(navigator.platform);
-  el('undo').title = 'Undo (' + (mac ? 'Cmd+Z' : 'Ctrl+Z') + ')';
-  el('redo').title = 'Redo (' + (mac ? 'Shift+Cmd+Z' : 'Ctrl+Y') + ')';
+  el('undo').title = t('Undo ({keys})', { keys: mac ? 'Cmd+Z' : 'Ctrl+Z' });
+  el('redo').title = t('Redo ({keys})', { keys: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y' });
 }
 
 function restore(entry) {
@@ -848,7 +893,7 @@ function splitHere() {
   const c = project.clips[at.i];
   const cut = at.sourceTime;
   if (cut <= c.in + MIN_CLIP || cut >= c.out - MIN_CLIP) {
-    return complain('There is not enough on both sides of the playhead to split there.');
+    return complain(t('There is not enough on both sides of the playhead to split there.'));
   }
   // plan.splitAt is the one implementation of what a split means. Replace the
   // contents in place rather than rebinding, so nothing holding the array is
@@ -1193,7 +1238,7 @@ function trayRow(c, k) {
   const row = document.createElement('li');
   row.className = 'tray-row tile';
   row.dataset.k = String(k);
-  row.title = labelOf(c) + '. Drag it onto the timeline, or double-click to add it to the end.';
+  row.title = t('{clip}. Drag it onto the timeline, or double-click to add it to the end.', { clip: labelOf(c) });
   const pic = document.createElement('div');
   pic.className = 'tile-pic';
   const film = Kit.icon('film', { cls: 'tile-film' });
@@ -1215,8 +1260,8 @@ function trayRow(c, k) {
   const actions = document.createElement('div');
   actions.className = 'tile-actions';
   actions.append(
-    iconButton('tray-add', 'plus', 'Add ' + labelOf(c) + ' to the end of the timeline'),
-    iconButton('tray-out', 'close', 'Take ' + labelOf(c) + ' out of the tray'));
+    iconButton('tray-add', 'plus', t('Add {clip} to the end of the timeline', { clip: labelOf(c) })),
+    iconButton('tray-out', 'close', t('Take {clip} out of the tray', { clip: labelOf(c) })));
   row.appendChild(actions);
   return row;
 }
@@ -1224,7 +1269,7 @@ function trayRow(c, k) {
 function pendingRow(w) {
   const row = document.createElement('li');
   row.className = 'tray-row tile pending';
-  row.title = 'Reading ' + w.name;
+  row.title = t('Reading {name}', { name: w.name });
   const pic = document.createElement('div');
   pic.className = 'tile-pic';
   const spin = document.createElement('span');
@@ -1244,9 +1289,9 @@ function drawTray() {
   tray.forEach((c, k) => list.appendChild(trayRow(c, k)));
   trayPending.forEach((w) => list.appendChild(pendingRow(w)));
   el('tray-hint').textContent = trayNote ? trayNote : tray.length || trayPending.length
-    ? 'Only what is on the timeline goes into the video.'
-    : 'Drag a block here to set it aside.';
-  el('track').dataset.empty = tray.length ? 'Drag a clip from the tray to start cutting' : 'Add videos to start';
+    ? t('Only what is on the timeline goes into the video.')
+    : t('Drag a block here to set it aside.');
+  el('track').dataset.empty = tray.length ? t('Drag a clip from the tray to start cutting') : t('Add videos to start');
 }
 
 el('tray-list').addEventListener('click', (e) => {
@@ -1488,9 +1533,9 @@ function drawClipPanel() {
   if (!c) return;
   el('clip-name').textContent = labelOf(c);
   el('clip-facts').textContent = [
-    'keeping ' + secs(c.out - c.in) + ' of ' + secs(c.duration),
+    t('keeping {kept} of {length}', { kept: secs(c.out - c.in), length: secs(c.duration) }),
     c.w && c.h ? c.w + ' x ' + c.h : '',
-    c.hasAudio ? 'with sound' : 'silent',
+    c.hasAudio ? t('with sound') : t('silent'),
   ].filter(Boolean).join('  ·  ');
   el('speed').value = String(Math.round(c.speed * 100));
   drawSpeed(c);
@@ -1501,14 +1546,14 @@ function drawClipPanel() {
 function speedNote(c) {
   const kept = c.out - c.in;
   const s = c.speed;
-  if (s === 1) return 'Plays at its normal speed in the finished video.';
-  const how = s === 2 ? 'twice as fast'
-    : s === 0.5 ? 'at half speed'
-    : s > 1 ? rate(s).slice(0, -1) + ' times as fast'
-    : 'slower, at ' + rate(s).slice(0, -1) + ' times its normal speed';
-  const sound = c.hasAudio ? ' The sound keeps its pitch.' : '';
-  return rate(s) + ': this clip plays ' + how + ' in the finished video, '
-    + secs(kept) + ' becomes ' + secs(kept / s) + '.' + sound;
+  if (s === 1) return t('Plays at its normal speed in the finished video.');
+  // One whole sentence for each way of saying it, so each reads right in any language.
+  const vars = { rate: rate(s), times: rate(s).slice(0, -1), kept: secs(kept), becomes: secs(kept / s) };
+  const said = s === 2 ? t('{rate}: this clip plays twice as fast in the finished video, {kept} becomes {becomes}.', vars)
+    : s === 0.5 ? t('{rate}: this clip plays at half speed in the finished video, {kept} becomes {becomes}.', vars)
+    : s > 1 ? t('{rate}: this clip plays {times} times as fast in the finished video, {kept} becomes {becomes}.', vars)
+    : t('{rate}: this clip plays slower, at {times} times its normal speed in the finished video, {kept} becomes {becomes}.', vars);
+  return c.hasAudio ? said + ' ' + t('The sound keeps its pitch.') : said;
 }
 
 function drawSpeed(c) {
@@ -1566,8 +1611,8 @@ function askRemove(i) {
   // A whole file says "from the timeline", so it cannot read as deleting the file.
   const c = project.clips[i];
   el('ask-remove-title').textContent = isWhole(c)
-    ? 'Remove ' + c.name + ' from the timeline?'
-    : 'Remove ' + labelOf(c) + '?';
+    ? t('Remove {name} from the timeline?', { name: c.name })
+    : t('Remove {clip}?', { clip: labelOf(c) });
   el('ask-remove-never').checked = false;
   el('ask-remove').returnValue = '';    // Escape leaves the last answer otherwise
   el('ask-remove').showModal();
@@ -1605,7 +1650,7 @@ function refreshOutput() {
   const ratio = size && size.h ? size.w / size.h : 16 / 9;
   cssVar(el('frame'), '--frame-ar', String(Math.round(ratio * 10000) / 10000));
   el('format-note').textContent = size && size.w && size.h
-    ? size.w + ' by ' + size.h + ' pixels'
+    ? t('{width} by {height} pixels', { width: size.w, height: size.h })
     : '';
 
   // The pan only earns its place when the chosen shape actually cuts something
@@ -1619,14 +1664,15 @@ function refreshOutput() {
   el('frame').classList.toggle('crop', Boolean(panAxis));
 
   if (panAxis) {
-    el('pan-a').textContent = panAxis === 'x' ? 'Left' : 'Top';
-    el('pan-b').textContent = panAxis === 'x' ? 'Right' : 'Bottom';
+    el('pan-a').textContent = panAxis === 'x' ? t('Left') : t('Top');
+    el('pan-b').textContent = panAxis === 'x' ? t('Right') : t('Bottom');
     el('pan').value = String(Math.round(project.pan[panAxis] * 100));
     const kept = panAxis === 'x'
       ? Math.round((crop.w / first.w) * 100)
       : Math.round((crop.h / first.h) * 100);
-    el('pan-note').textContent = 'Keeping ' + kept + '% of the '
-      + (panAxis === 'x' ? 'width' : 'height') + '. Slide it to choose which part.';
+    el('pan-note').textContent = panAxis === 'x'
+      ? t('Keeping {percent}% of the width. Slide it to choose which part.', { percent: kept })
+      : t('Keeping {percent}% of the height. Slide it to choose which part.', { percent: kept });
   }
 
   cssVar(el('frame'), '--pan-x', Math.round(project.pan.x * 100) + '%');
@@ -1673,9 +1719,9 @@ function timeLeft(fraction) {
   const spent = (now - pace.at) / 1000;
   if (spent < 2 || done < 0.02) return '';
   const s = Math.max(1, Math.round(spent / done * (1 - fraction)));
-  if (s < 60) return 'About ' + s + ' second' + (s === 1 ? '' : 's') + ' left';
+  if (s < 60) return tn(s, 'About {n} second left', 'About {n} seconds left');
   const m = Math.round(s / 60);
-  return 'About ' + m + ' minute' + (m === 1 ? '' : 's') + ' left';
+  return tn(m, 'About {n} minute left', 'About {n} minutes left');
 }
 
 // What the run part says while an export runs: its name, how far as a
@@ -1686,10 +1732,10 @@ bridge.onExportProgress((p) => {
   const fraction = clamp(num(p && p.progress, 0), 0, 1);
   const pct = Math.round(fraction * 100);
   run.working({
-    what: 'Exporting ' + exporting.name,
+    what: t('Exporting {name}', { name: exporting.name }),
     count: pct + '%',
     fraction,
-    file: mmss(fraction * exporting.length) + ' of ' + mmss(exporting.length),
+    file: t('{at} of {length}', { at: mmss(fraction * exporting.length), length: mmss(exporting.length) }),
     left: timeLeft(fraction),
   });
 });
@@ -1710,7 +1756,7 @@ async function exportNow() {
   const size = rectOf(outSize());
   exporting = { name: baseName(out), length: total(), size };
   pace = null;
-  run.working({ what: 'Getting started', fraction: 0 });
+  run.working({ what: t('Getting started'), fraction: 0 });
   runShows('working');
   bringIntoView('run');
 
@@ -1730,25 +1776,32 @@ async function exportNow() {
   if (!r || !r.ok) {
     if (r && r.cancelled) {
       // Said, not just put away: a card that vanishes looks like nothing happened.
-      run.done({ title: 'Stopped.', detail: 'Nothing was saved. Your clips are untouched.', reveal: false, tone: 'over' });
+      run.done({ title: t('Stopped.'), detail: t('Nothing was saved. Your clips are untouched.'), reveal: false, tone: 'over' });
       runShows('done');
       bringIntoView('run');
       return;
     }
-    run.failed((r && (r.error || r.message)) || 'The export did not finish.');
+    run.failed((r && (r.error || r.message)) || t('The export did not finish.'));
     runShows('failed');
     bringIntoView('run');
     return;
   }
 
-  const path = r.path || out;
-  lastExport = path;
-  const facts = [baseName(path)];
-  if (made.size && made.size.w && made.size.h) facts.push(made.size.w + 'x' + made.size.h);
-  facts.push(mmss(made.length));
-  run.done({ title: 'Done.', detail: facts.join(' · '), where: path });
-  runShows('done');
+  showDone({ path: r.path || out, size: made.size, length: made.length, bytes: r.bytes });
   bringIntoView('run');
+}
+
+// The finished card: where the file went and what it is. Said from the plain
+// facts, so it can be said again in another language after a switch.
+function showDone(d) {
+  lastExport = d.path;
+  lastDone = d;
+  const facts = [baseName(d.path)];
+  if (d.size && d.size.w && d.size.h) facts.push(d.size.w + 'x' + d.size.h);
+  facts.push(mmss(d.length));
+  run.done({ title: t('Done.'), detail: facts.join(' · '), where: d.path });
+  runShows('done');
+  sizeHint(d.bytes);
 }
 
 /* ============================================================== wiring === */
@@ -1811,7 +1864,7 @@ async function browseFolder() {
   else if (picked && picked.folders) noVideosIn(picked);
 }
 function noVideosIn(picked) {
-  complain(`No videos found in ${picked.name || 'that folder'}.`);
+  complain(picked.name ? t('No videos found in {folder}.', { folder: picked.name }) : t('No videos found in that folder.'));
 }
 el('add').addEventListener('click', browse);
 // Windows and Linux only: there the Add videos picker cannot take a folder.
@@ -1824,7 +1877,7 @@ el('add-folder').addEventListener('click', browseFolder);
    takes nothing while an export runs. On the start screen files go onto the
    timeline; with the editor open, into the tray. */
 Kit.veil({
-  say: () => (el('editor').hidden ? 'Drop videos or a folder to start' : 'Drop videos or a folder to add to the tray'),
+  say: () => (el('editor').hidden ? t('Drop videos or a folder to start') : t('Drop videos or a folder to add to the tray')),
   icon: 'plus',
   when: () => !busy,
   onOver: (on) => start.over(on),
@@ -1860,5 +1913,84 @@ window.addEventListener('resize', () => { drawLane(); paint(); });
 showEditor(false);
 drawTray();
 drawSettings();
+
+/* ================================================ across a language switch === */
+
+/* Picking another language reloads the window, which would drop the work on
+   screen. Told just before, this writes down what is there, once, for the page
+   that loads next. Only plain facts are kept, never words: the tray and the
+   timeline (each file with its trim, speed and join), the shape and pan, which
+   block is selected and a finished export's card. The page that loads reads it,
+   clears it at once, and puts the work back through the same measuring a drop or
+   a pick goes through (main's own list of chosen files and every check on them
+   still apply), so a file that has gone since is simply left out. The undo
+   history starts fresh. */
+const carried = Kit.store('justcut', { carry: {} });
+
+function keepForSwitch() {
+  if (!project.clips.length && !tray.length) return;
+  const keep = (c) => ({ src: c.src, in: c.in, out: c.out, speed: c.speed, transition: c.transition });
+  carried.set('carry', {
+    clips: project.clips.map(keep),
+    tray: tray.map(keep),
+    format: project.format,
+    pan: { x: project.pan.x, y: project.pan.y },
+    selected,
+    done: lastDone ? { path: lastDone.path, size: lastDone.size || null, length: lastDone.length, bytes: lastDone.bytes } : null,
+  });
+}
+
+async function bringBack() {
+  const carry = carried.get('carry');
+  carried.set('carry', {});
+  if (!carry || (!Array.isArray(carry.clips) && !Array.isArray(carry.tray))) return;
+  bringingBack = true;
+  try {
+    const measure = async (kept) => {
+      const out = [];
+      for (const [k, e] of (Array.isArray(kept) ? kept : []).entries()) {
+        if (!e || typeof e.src !== 'string') continue;
+        try {
+          const answer = await bridge.probe([e.src]);
+          const m = ((answer && answer.clips) || [])[0];
+          const info = m && m.ok !== false ? measured(m) : null;
+          if (!info || !(info.duration > 0)) continue;
+          const c = newClip(e.src, info);
+          c.in = clamp(num(e.in, 0), 0, Math.max(0, info.duration - MIN_CLIP));
+          c.out = clamp(num(e.out, info.duration), Math.min(info.duration, c.in + MIN_CLIP), info.duration);
+          c.speed = clamp(num(e.speed, 1), 0.25, 4);
+          if (plan.TRANSITIONS[e.transition]) c.transition = e.transition;
+          out.push({ clip: c, was: k });
+        } catch (err) { /* gone or refused: left out */ }
+      }
+      return out;
+    };
+    const onTimeline = await measure(carry.clips);
+    const inTray = await measure(carry.tray);
+    if (!onTimeline.length && !inTray.length) return;
+    project.clips.push(...onTimeline.map((x) => x.clip));
+    tray.push(...inTray.map((x) => x.clip));
+    if (['source', 'vertical', 'square', 'wide'].includes(carry.format)) project.format = carry.format;
+    el('format').value = project.format;
+    if (carry.pan && typeof carry.pan === 'object') {
+      project.pan.x = clamp(num(carry.pan.x, 0.5), 0, 1);
+      project.pan.y = clamp(num(carry.pan.y, 0.5), 0, 1);
+    }
+    const at = onTimeline.findIndex((x) => x.was === carry.selected);
+    selected = at >= 0 ? at : (onTimeline.length ? 0 : -1);
+    showEditor(true);
+    afterChange();
+    drawTray();
+    const d = carry.done;
+    if (d && typeof d.path === 'string' && project.clips.length) {
+      showDone({ path: d.path, size: d.size && typeof d.size === 'object' ? { w: num(d.size.w, 0), h: num(d.size.h, 0) } : null, length: num(d.length, 0), bytes: num(d.bytes, 0) });
+    }
+  } catch (err) {
+    /* nothing to put back; the start screen is there */
+  } finally {
+    bringingBack = false;
+  }
+}
+bringBack();
 
 })();
