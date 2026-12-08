@@ -1847,7 +1847,19 @@ el('set-ask-remove').addEventListener('change', () => {
   if (el('set-ask-remove').checked) settings.clear('removeWithoutAsking');
   else settings.set('removeWithoutAsking', true);
 });
-el('mini-settings').addEventListener('toggle', drawSettings);
+drawSettings();
+
+/* The side's settings in tabs, so none is out of sight behind a scroll: the
+   shape of the finished video, and Cut's own settings. The tray stays above
+   them, since a block is dragged onto it. The open tab is carried across a
+   language switch. */
+const SIDE_TABS = [['video', t('Whole video')], ['settings', t('Settings')]];
+let sideTab = 'video';
+const sideTabs = Kit.tabs(el('side-tabs'), SIDE_TABS, {
+  value: sideTab,
+  onChange: (v) => { sideTab = v; },
+  panels: { video: el('whole-video'), settings: el('panel-settings') },
+});
 el('go').addEventListener('click', exportNow);
 
 async function browse() {
@@ -1936,6 +1948,7 @@ function keepForSwitch() {
     format: project.format,
     pan: { x: project.pan.x, y: project.pan.y },
     selected,
+    tab: sideTab,
     done: lastDone ? { path: lastDone.path, size: lastDone.size || null, length: lastDone.length, bytes: lastDone.bytes } : null,
   });
 }
@@ -1976,6 +1989,7 @@ async function bringBack() {
       project.pan.x = clamp(num(carry.pan.x, 0.5), 0, 1);
       project.pan.y = clamp(num(carry.pan.y, 0.5), 0, 1);
     }
+    if (SIDE_TABS.some(([v]) => v === carry.tab)) { sideTab = carry.tab; sideTabs.set(sideTab); }
     const at = onTimeline.findIndex((x) => x.was === carry.selected);
     selected = at >= 0 ? at : (onTimeline.length ? 0 : -1);
     showEditor(true);

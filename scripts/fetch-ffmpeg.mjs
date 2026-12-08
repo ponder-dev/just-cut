@@ -54,18 +54,32 @@ const MAC = {
   },
 };
 
-// BtbN publishes GPL win64 builds with a stable "latest" tag.
-// Every download fails loudly and retries: these hosts are not ours, and a
-// bad response saved as the archive once broke the build at unpacking.
-const WIN_ZIP =
-  'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
-
-// johnvansickle publishes the static Linux builds everyone uses. GPL, with
-// libx264, and the tarball nests everything under a versioned directory.
-const LINUX = {
-  x64: 'https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz',
-  arm64: 'https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz',
+// Windows and Linux come from our own copies too (ponder-dev/ffmpeg-builds),
+// the publishers' archives kept byte for byte, and each is checked against its
+// SHA-256 before anything is taken out of it. Windows: BtbN's GPL win64 build
+// of FFmpeg at ae9f4540cb. Linux: John Van Sickle's static FFmpeg 7.0.2, GPL,
+// with libx264. Every download fails loudly and retries: a bad response saved
+// as the archive once broke the build at unpacking.
+const OWN = 'https://github.com/ponder-dev/ffmpeg-builds/releases/download/';
+const WIN_ZIP = {
+  url: OWN + 'windows-1/ffmpeg-N-129166-gae9f4540cb-win64-gpl.zip',
+  sha256: '4f7e54b17b37ee7d8c539129efb839291929f27998f00f812828aeed1be9ce14',
 };
+const LINUX = {
+  x64: { url: OWN + 'linux-1/ffmpeg-7.0.2-amd64-static.tar.xz', sha256: 'abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67' },
+  arm64: { url: OWN + 'linux-1/ffmpeg-7.0.2-arm64-static.tar.xz', sha256: 'f4149bb2b0784e30e99bdda85471c9b5930d3402014e934a5098b41d0f7201b1' },
+};
+
+// A download from our own copies, refused unless it has the SHA-256 pinned above.
+function fetchChecked(url, dest, sha256) {
+  sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '900', '-o', dest, url]);
+  const got = createHash('sha256').update(fs.readFileSync(dest)).digest('hex');
+  if (got !== sha256) {
+    fs.rmSync(dest, { force: true });
+    throw new Error(`${path.basename(url)} checksum mismatch.\n  expected ${sha256}\n  got      ${got}\n` +
+      'Refusing to use it: the file at our own address should never change.');
+  }
+}
 
 const verifyOnly = process.argv.includes('--verify');
 const wanted = process.argv.includes('--all')
@@ -252,10 +266,10 @@ async function windows() {
   const need = tools.filter((t) => !fs.existsSync(path.join(vendor, `${t}-win32-x64.exe`)));
 
   if (need.length) {
-    const tmp = path.join(os.tmpdir(), `ffmpeg-win-${Date.now()}`);
+    const tmp = path.join(os.tmpdir(), `ffmpeg-win-${process.pid}-${Date.now()}`);
     fs.mkdirSync(tmp, { recursive: true });
     console.log('  fetching ffmpeg and ffprobe for windows x64 (~150MB each)');
-    sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '900', '-o', path.join(tmp, 'w.zip'), WIN_ZIP]);
+    fetchChecked(WIN_ZIP.url, path.join(tmp, 'w.zip'), WIN_ZIP.sha256);
     unzip(path.join(tmp, 'w.zip'), tmp);
 
     for (const tool of need) {
@@ -275,16 +289,16 @@ async function windows() {
 }
 
 async function linux(arch) {
-  const url = LINUX[arch];
-  if (!url) return console.log(`  no linux build published for ${arch}`);
+  const build = LINUX[arch];
+  if (!build) return console.log(`  no linux build published for ${arch}`);
   const tools = ['ffmpeg', 'ffprobe'];
   const need = tools.filter((t) => !fs.existsSync(path.join(vendor, `${t}-linux-${arch}`)));
 
   if (need.length) {
-    const tmp = path.join(os.tmpdir(), `ffmpeg-linux-${Date.now()}`);
+    const tmp = path.join(os.tmpdir(), `ffmpeg-linux-${process.pid}-${Date.now()}`);
     fs.mkdirSync(tmp, { recursive: true });
     console.log(`  fetching ffmpeg and ffprobe for linux ${arch} (~80MB each)`);
-    sh('curl', ['-sL', '--fail', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '900', '-o', path.join(tmp, 'f.tar.xz'), url]);
+    fetchChecked(build.url, path.join(tmp, 'f.tar.xz'), build.sha256);
     sh('tar', ['xf', path.join(tmp, 'f.tar.xz'), '-C', tmp]);
 
     for (const tool of need) {

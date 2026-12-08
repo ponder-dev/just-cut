@@ -1,6 +1,6 @@
 ---
 name: justcut
-description: Cut a video down and put the pieces in order with Just Cut (`justcut`), PonderDev's free command line and app. Use when the user wants to trim a video, keep only part of a clip, cut out the start or end, join or stitch several clips into one, reorder clips, speed a clip up or slow it down, add a fade or slide between clips, or reframe a video as vertical (9:16), square or wide: "trim this to the first 30 seconds", "join these three clips", "make this vertical for TikTok", "cut 1:10 to 1:45 out of this", "speed this part up". Runs entirely on the user's machine. Covers checking it's installed, building the command, reading its JSON result, and reporting back.
+description: "Cut a video down and put the pieces in order with Just Cut (`justcut`), PonderDev's free command line and app. Use when the user wants to trim a video, keep only part of a clip, cut out the start or end, join or stitch several clips into one, reorder clips, speed a clip up or slow it down, add a fade or slide between clips, or reframe a video as vertical (9:16), square or wide: \"trim this to the first 30 seconds\", \"join these three clips\", \"make this vertical for TikTok\", \"cut 1:10 to 1:45 out of this\", \"speed this part up\". Runs entirely on the user's machine. Covers checking it's installed, building the command, reading its JSON result, and reporting back."
 ---
 
 # Cutting video with Just Cut

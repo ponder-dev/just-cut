@@ -381,6 +381,15 @@
    (decided 2026-11-20). */
 @media (max-width: 900px) {
   .side { display: contents; }
+  /* Below its least size one column has the foot stick to the window's foot,
+     so Export stays in view whatever is above it. */
+  .side-foot {
+    position: sticky;
+    bottom: -20px;            /* #app's bottom padding, so it sits on the edge */
+    z-index: 4;
+    padding-bottom: 20px;
+    background: var(--bg);
+  }
 }
 
 .ends {
@@ -585,7 +594,8 @@
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 /* A little taller than its words, so the empty tray reads as a place to drop
    a block (decided 2026-11-18). It still grows with what is in it. */
-.tray { min-height: 150px; }
+.tray { min-height: 96px; margin-bottom: 12px; }
+#tray > div { padding: 12px 0; }
 .tray.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 
 /* An empty timeline, when every block is in the tray. */
@@ -600,10 +610,6 @@
 
 /* Start again, and the small settings under it. */
 .after-export { margin-top: 14px; }
-.mini { margin-top: 12px; font-size: 13px; color: var(--muted); }
-.mini summary { cursor: pointer; width: max-content; }
-.mini summary:hover { color: var(--text); }
-.mini .check { margin: 10px 0 0; color: var(--text); }
 
 /* Help: the "?" by the timeline and its list of keys. */
 .help-btn { font-weight: 700; line-height: 1; min-width: 32px; }
@@ -614,16 +620,10 @@
 .keys dt { font-weight: 560; }
 .keys dd { margin: 0; color: var(--muted); }
 
-/* Export, the run part under it and Start again, pinned to the bottom of
-   the scrolling area; the panel above scrolls under it if it has to. */
-.side-foot {
-  position: sticky;
-  bottom: -20px;            /* #app's bottom padding, so it sits on the edge */
-  z-index: 4;
-  padding: 14px 0 20px;
-  background: var(--bg);
-  box-shadow: 0 -14px 14px -14px color-mix(in srgb, var(--bg) 90%, black);
-}
+/* Export, the run part under it and Start again, at the foot of the side
+   (the side runs the full height of the editor, so it sits level with the
+   foot of the main column). Nothing in the side scrolls. */
+.side-foot { padding: 4px 0 0; }
 .side-foot .after-export {
   display: flex;
   flex-wrap: wrap;
@@ -631,7 +631,6 @@
   gap: 4px 18px;
   margin-top: 12px;
 }
-.side-foot .after-export .mini { margin-top: 0; }
 
 /* "This clip", under the timeline: the block's name and range on the left,
    its speed on the right, two rows at most. */
@@ -666,7 +665,24 @@
   .transport { margin: 10px 0 16px; }
 }
 
-/* Once a run is done or has failed, the card is the last thing in the side
-   foot; its bottom padding shrinks so the side stays inside the window. */
-#side-foot[data-run-state="done"],
-#side-foot[data-run-state="failed"] { padding-bottom: var(--space-1); }
+/* A short window (the window's least height is 640): the preview, the strip
+   under the timeline and the side give up a little height each, so the whole
+   page fits and the settings and Export are never scrolled out of sight. */
+@media (max-height: 700px) {
+  .frame { width: min(100%, calc(24vh * var(--frame-ar, 1.7778))); }
+  .transport { margin: 8px 0 10px; }
+  .tl-head { margin-bottom: 6px; }
+  .tray { min-height: 0; margin-bottom: 8px; }
+  #tray > div { padding: 6px 0; }
+  #tray > div > label { margin-bottom: 4px; }
+  .side > section { margin-bottom: 8px; }
+  #side-tabs { margin-bottom: 8px; }
+  .side > section > div { padding: 8px 0; }
+  .clip-strip { margin-top: 8px; padding: 8px 14px; }
+  .side-foot { padding-top: 0; }
+  .side-foot .after-export { margin-top: 4px; }
+  #run { margin-top: 8px; }
+  #run > section > p:only-of-type { font-size: 12px; line-height: 1.25; padding: 6px 10px; }
+  #run > section > button { margin-top: 6px; padding-top: 6px; padding-bottom: 6px; }
+  #run > section:has(> div) { padding: 10px 14px; }
+}

@@ -325,7 +325,7 @@ The two versions share their settings: "Don't ask again" ticked in one holds in 
 
 ## Licences
 
-Built with kit 1.1.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.2.0, the parts every Just tool shares (the start screen, the
 footer, the folder intake), from PonderDev's tools workshop. The app's licences
 page and `justcut --describe` (`"kit"`) say the same.
 

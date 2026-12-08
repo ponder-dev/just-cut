@@ -476,6 +476,58 @@ async function checkOldSetting(win) {
   await reload();
 }
 
+// With a file in and the settings showing, at the window's opening size and
+// its least height: no box with controls scrolls and Export is wholly in view
+// (the kit's fitCheck), checked in each state the side can be in. Given a
+// folder in JUSTCUT_SHOTS, every tab at both sizes is saved there as a picture.
+async function checkFit(win, state) {
+  const { fitCheck } = require('../src/kit/window.cjs');
+  const sizes = [[main.WINDOW_OPTIONS.width, main.WINDOW_OPTIONS.height], [main.WINDOW_OPTIONS.width, main.WINDOW_OPTIONS.minHeight]];
+  const least = win.getMinimumSize();
+  win.setMinimumSize(320, 320);
+  try {
+    problems.push(...(await fitCheck(win, sizes)).map((p) => `fit ${state}: ${p}`));
+    // After a run the card sits under Export, in view, with no tab of its own.
+    if (state === 'done' || state === 'failed') {
+      const was = win.getContentSize();
+      for (const [w, h] of sizes) {
+        win.setContentSize(w, h);
+        await new Promise((r) => setTimeout(r, 400));
+        const seen = await win.webContents.executeJavaScript(`(() => {
+          const run = document.getElementById('run'); const r = run.getBoundingClientRect();
+          const go = document.getElementById('go').getBoundingClientRect();
+          return { tab: !!document.querySelector('[data-value="k-run"], [id$="-k-run"]'), shown: !run.hidden && r.height > 0,
+            inView: r.top >= 0 && r.bottom <= innerHeight + 1, under: r.top >= go.bottom - 1 };
+        })()`);
+        if (seen.tab) problems.push(`fit ${state} ${w}x${h}: there is a run tab`);
+        if (!seen.shown || !seen.inView || !seen.under) problems.push(`fit ${state} ${w}x${h}: the card is not under Export and wholly in view: ${JSON.stringify(seen)}`);
+      }
+      win.setContentSize(...was);
+    }
+    const dir = process.env.JUSTCUT_SHOTS;
+    if (dir) {
+      fs.mkdirSync(dir, { recursive: true });
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const was = win.getContentSize();
+      for (const [w, h] of sizes) {
+        win.setContentSize(w, h);
+        await wait(400);
+        const tabs = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.k-settings-tabs [role=tab]')].map((b) => b.id)`);
+        for (const id of tabs) {
+          await win.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)}).click()`);
+          await wait(200);
+          fs.writeFileSync(path.join(dir, `${state}-${w}x${h}-${id.replace(/^.*?-/, '')}.png`), (await win.webContents.capturePage()).toPNG());
+        }
+        await win.webContents.executeJavaScript(`document.querySelector('.k-settings-tabs [role=tab]').click()`);
+      }
+      win.setContentSize(...was);
+      await wait(300);
+    }
+  } finally {
+    win.setMinimumSize(...least);
+  }
+}
+
 async function checkStatesAndVeil(win) {
   let ffmpeg;
   try {
@@ -523,6 +575,12 @@ async function checkStatesAndVeil(win) {
     if (heights.undo !== heights.redo || heights.undo > heights.split) {
       problems.push('toolbar: the arrows are ' + JSON.stringify(heights) + ', taller than the text buttons');
     }
+    await checkFit(win, 'editing');
+    // An upright shape cuts the sides off, which adds "What to keep in frame".
+    await js("(() => { const f = document.getElementById('format'); f.value = 'vertical'; f.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    if (!(await js("!document.getElementById('pan-field').hidden"))) problems.push('fit: an upright shape did not show what to keep in frame');
+    await checkFit(win, 'upright');
+    await js("(() => { const f = document.getElementById('format'); f.value = 'source'; f.dispatchEvent(new Event('change', { bubbles: true })); })()");
     // A short window (an 800x600 screen leaves about 520 for the page, and
     // the window gives up its least size to fit): Export stays in view at the
     // foot of the side column (decided 2026-11-20).
@@ -547,7 +605,7 @@ async function checkStatesAndVeil(win) {
       const card = document.getElementById('run');
       return {
         startAgain: vis(document.getElementById('clear')),
-        settings: vis(document.querySelector('#mini-settings summary')),
+        settings: vis(document.getElementById('side-tabs')) && vis(document.querySelector('#side-tabs [role=tab]')),
         cardAgain: vis(document.getElementById('again')),
         wide: card.scrollWidth > card.clientWidth + 1 || document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
         text: card.textContent,
@@ -573,6 +631,7 @@ async function checkStatesAndVeil(win) {
     if (!/Done/.test(done.text)) problems.push('states: the export did not end on Done: ' + done.text);
     if (done.startAgain || !done.cardAgain) problems.push('states: after an export there should be one Start again, on the card: ' + JSON.stringify(done));
     if (!done.settings) problems.push('states: Settings is hidden after an export');
+    await checkFit(win, 'done');
 
     // Family hint: an export small enough to send has no line; one
     // over 25 MB has one under the done card pointing to Just Fits; Try Just
@@ -611,6 +670,7 @@ async function checkStatesAndVeil(win) {
     if (!/not there any more/.test(failed.text)) problems.push('states: a missing folder was not said in words: ' + failed.text);
     if (!failed.startAgain) problems.push('states: after a failure Start again is gone: ' + JSON.stringify(failed));
     if (!failed.settings) problems.push('states: Settings is hidden after a failure');
+    await checkFit(win, 'failed');
     if (failed.wide) problems.push('states: a long folder path runs off the failed card');
     if ((await hint()).seen) problems.push('family hint: the next export left the line showing');
     await exportTo(path.join(dir, 'big again.mp4'));

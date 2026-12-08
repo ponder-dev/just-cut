@@ -109,9 +109,10 @@
 
       <!-- Settings for the whole export. Framing is one setting for all of it
            (decided 2026-11-16: "per video framing is good"). -->
+      <div id="side-tabs" class="k-settings-tabs"></div>
+
       <section class="k-section" id="whole-video">
         <div class="k-field">
-          <p class="eyebrow" data-t>Whole video</p>
           <label for="format" data-t>Shape of the finished video</label>
           <select id="format">
             <option value="source" data-t>Same as the first clip</option>
@@ -131,6 +132,12 @@
         </div>
       </section>
 
+      <section class="k-section" id="panel-settings" hidden>
+        <div class="k-field">
+          <label class="check"><input type="checkbox" id="set-ask-remove"> <span data-t>Ask before removing a clip</span></label>
+        </div>
+      </section>
+
       <!-- Pinned to the bottom of the window, so Export is always in reach
            however long the panel above grows (walk, 2026-11-16). -->
       <div class="side-foot" id="side-foot">
@@ -146,10 +153,6 @@
 
         <div class="after-export">
           <button type="button" id="clear" class="linky linky-plain" data-t>Start again</button>
-          <details class="mini" id="mini-settings">
-            <summary data-t>Settings</summary>
-            <label class="check"><input type="checkbox" id="set-ask-remove"> <span data-t>Ask before removing a clip</span></label>
-          </details>
         </div>
       </div>
 
