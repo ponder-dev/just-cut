@@ -390,6 +390,11 @@
     padding-bottom: 20px;
     background: var(--bg);
   }
+  /* While a run's card shows, the foot is taller than a short window can
+     spare, and stuck to the bottom it covers the open tab's settings. So it
+     stops sticking and the page scrolls as a whole, the way the kit's studio
+     side does while a card shows. */
+  .side-foot:has(#run:not([hidden]):not([data-state="idle"])) { position: static; }
 }
 
 .ends {

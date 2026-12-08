@@ -502,6 +502,25 @@ async function checkFit(win, state) {
         if (seen.tab) problems.push(`fit ${state} ${w}x${h}: there is a run tab`);
         if (!seen.shown || !seen.inView || !seen.under) problems.push(`fit ${state} ${w}x${h}: the card is not under Export and wholly in view: ${JSON.stringify(seen)}`);
       }
+      // At the least width the editor is one column with Export's foot stuck
+      // to the window's foot: with the card in it, it must not cover the open
+      // tab's settings once a person scrolls down to them.
+      win.setContentSize(least[0], least[1]);
+      await new Promise((r) => setTimeout(r, 400));
+      for (const tab of ['settings', 'video']) {
+        const covered = await win.webContents.executeJavaScript(`(async () => {
+          document.querySelector('#side-tabs [role=tab][data-value="${tab}"]').click();
+          await new Promise((r) => setTimeout(r, 300));
+          const panel = [document.getElementById('whole-video'), document.getElementById('panel-settings')].find((p) => !p.hidden && p.getBoundingClientRect().height > 0);
+          if (!panel) return { panel: false };
+          document.getElementById('side-tabs').scrollIntoView({ block: 'center', behavior: 'instant' });
+          await new Promise((r) => setTimeout(r, 300));
+          const foot = document.getElementById('side-foot').getBoundingClientRect();
+          const r = panel.getBoundingClientRect();
+          return { panel: true, overlap: Math.round(Math.min(r.bottom, foot.bottom) - Math.max(r.top, foot.top)) };
+        })()`);
+        if (!covered.panel || covered.overlap > 0) problems.push(`fit ${state} ${least[0]}x${least[1]} ${tab}: the open tab's settings are under Export's foot: ${JSON.stringify(covered)}`);
+      }
       win.setContentSize(...was);
     }
     const dir = process.env.JUSTCUT_SHOTS;
