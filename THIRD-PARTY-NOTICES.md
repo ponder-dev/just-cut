@@ -58,9 +58,11 @@ the authoritative answer for your copy:
 ```
 
 `scripts/fetch-ffmpeg.mjs` is what downloads them, and it is the complete
-record of where they came from: the URLs above are in it, the mac arm64 build
-is pinned to a published SHA-256, and the script prints the licence it read out
-of each binary as it installs it.
+record of where they came from. It fetches every build, on every platform, from
+unchanged copies of the publishers' files kept in this project's own releases
+(github.com/ponder-dev/ffmpeg-builds), refuses any file whose SHA-256 is not
+the one written in the script, and prints the licence it read out of each
+binary as it installs it.
 
 **On the command line, ffmpeg may not be bundled at all.** `src/binaries.cjs`
 takes a bundled binary if one is sitting beside it and otherwise uses whatever

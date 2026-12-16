@@ -2,7 +2,6 @@
   "_about": {
     "language": "Spanish (neutral, for Spain and Latin America)",
     "machine": true,
-    "model": "claude-opus-5-5",
     "date": "2026-11-24",
     "run": 19,
     "glossary": 2,
