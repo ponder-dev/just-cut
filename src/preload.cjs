@@ -81,6 +81,17 @@ contextBridge.exposeInMainWorld('justcut', {
   // file, and refuses anything that did not come back from pickVideos.
   fileUrl: (path) => `${MEDIA_SCHEME}://clip/?p=${encodeURIComponent(path)}`,
 
+  // Your turn in a flow (the kit's, kit/turn.cjs): the flow this window was opened for, and the answer.
+  turn: {
+    current: () => ipcRenderer.invoke('kit:turn-current'),
+    answer: (a) => ipcRenderer.invoke('kit:turn-answer', a),
+    onTurn: (cb) => {
+      const handler = (_e, info) => cb(info);
+      ipcRenderer.on('kit:turn', handler);
+      return () => ipcRenderer.removeListener('kit:turn', handler);
+    },
+  },
+
   // The window's language (the kit's, kit/lang.cjs): telling main which one
   // the page is in, so its messages follow, and opening the tool's own issue
   // page for a wrong translation. Neither takes a URL: main builds the one

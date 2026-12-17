@@ -9,7 +9,7 @@
   },
   "{at} of {length}": {
     "where": [
-      "src/renderer/app.js:1738"
+      "src/renderer/app.js:1741"
     ],
     "context": [
       "file: t('{at} of {length}', { at: mmss(fraction * exporting.length), length: mmss(exporting.length) }),"
@@ -17,7 +17,7 @@
   },
   "{clip}. Drag it onto the timeline, or double-click to add it to the end.": {
     "where": [
-      "src/renderer/app.js:1241"
+      "src/renderer/app.js:1244"
     ],
     "context": [
       "row.title = t('{clip}. Drag it onto the timeline, or double-click to add it to the end.', { clip: labelOf(c) });"
@@ -25,7 +25,7 @@
   },
   "{clip}. Drag to move it, or onto the tray to set it aside. Double-click to jump to it.": {
     "where": [
-      "src/renderer/app.js:607"
+      "src/renderer/app.js:610"
     ],
     "context": [
       "return t('{clip}. Drag to move it, or onto the tray to set it aside. Double-click to jump to it.', { clip: labelOf(c) });"
@@ -33,8 +33,8 @@
   },
   "{from} to {to}": {
     "where": [
-      "src/renderer/app.js:602",
-      "src/renderer/app.js:603"
+      "src/renderer/app.js:605",
+      "src/renderer/app.js:606"
     ],
     "context": [
       "? t('{from} to {to}', { from: clock(c.in), to: clock(c.out) })",
@@ -59,7 +59,7 @@
   },
   "{name}, {range}": {
     "where": [
-      "src/renderer/app.js:611"
+      "src/renderer/app.js:614"
     ],
     "context": [
       "return isWhole(c) ? c.name : t('{name}, {range}', { name: c.name, range: rangeOf(c) });"
@@ -67,7 +67,7 @@
   },
   "{rate}: this clip plays {times} times as fast in the finished video, {kept} becomes {becomes}.": {
     "where": [
-      "src/renderer/app.js:1554"
+      "src/renderer/app.js:1557"
     ],
     "context": [
       ": s > 1 ? t('{rate}: this clip plays {times} times as fast in the finished video, {kept} becomes {becomes}.', vars)"
@@ -75,7 +75,7 @@
   },
   "{rate}: this clip plays at half speed in the finished video, {kept} becomes {becomes}.": {
     "where": [
-      "src/renderer/app.js:1553"
+      "src/renderer/app.js:1556"
     ],
     "context": [
       ": s === 0.5 ? t('{rate}: this clip plays at half speed in the finished video, {kept} becomes {becomes}.', vars)"
@@ -83,7 +83,7 @@
   },
   "{rate}: this clip plays slower, at {times} times its normal speed in the finished video, {kept} becomes {becomes}.": {
     "where": [
-      "src/renderer/app.js:1555"
+      "src/renderer/app.js:1558"
     ],
     "context": [
       ": t('{rate}: this clip plays slower, at {times} times its normal speed in the finished video, {kept} becomes {becomes}.', vars);"
@@ -91,7 +91,7 @@
   },
   "{rate}: this clip plays twice as fast in the finished video, {kept} becomes {becomes}.": {
     "where": [
-      "src/renderer/app.js:1552"
+      "src/renderer/app.js:1555"
     ],
     "context": [
       "const said = s === 2 ? t('{rate}: this clip plays twice as fast in the finished video, {kept} becomes {becomes}.', vars)"
@@ -99,7 +99,7 @@
   },
   "{width} by {height} pixels": {
     "where": [
-      "src/renderer/app.js:1653"
+      "src/renderer/app.js:1656"
     ],
     "context": [
       "? t('{width} by {height} pixels', { width: size.w, height: size.h })"
@@ -107,7 +107,7 @@
   },
   "Add {clip} to the end of the timeline": {
     "where": [
-      "src/renderer/app.js:1263"
+      "src/renderer/app.js:1266"
     ],
     "context": [
       "iconButton('tray-add', 'plus', t('Add {clip} to the end of the timeline', { clip: labelOf(c) })),"
@@ -131,7 +131,7 @@
   },
   "Add videos to start": {
     "where": [
-      "src/renderer/app.js:1294"
+      "src/renderer/app.js:1297"
     ],
     "context": [
       "el('track').dataset.empty = tray.length ? t('Drag a clip from the tray to start cutting') : t('Add videos to start');"
@@ -139,7 +139,7 @@
   },
   "Added {n} clip from {folder}, skipped {skipped} it could not open|Added {n} clips from {folder}, skipped {skipped} it could not open": {
     "where": [
-      "src/renderer/app.js:381"
+      "src/renderer/app.js:384"
     ],
     "context": [
       "if (added && from.name && passed) trayNote = tn(added, 'Added {n} clip from {folder}, skipped {skipped} it could not open', 'Added {n} clips from {folder}, skipped {skipped} it could not open', vars);"
@@ -147,7 +147,7 @@
   },
   "Added {n} clip from {folder}|Added {n} clips from {folder}": {
     "where": [
-      "src/renderer/app.js:382"
+      "src/renderer/app.js:385"
     ],
     "context": [
       "else if (added && from.name) trayNote = tn(added, 'Added {n} clip from {folder}', 'Added {n} clips from {folder}', vars);"
@@ -155,7 +155,7 @@
   },
   "Added {n} clip, skipped {skipped} it could not open|Added {n} clips, skipped {skipped} it could not open": {
     "where": [
-      "src/renderer/app.js:383"
+      "src/renderer/app.js:386"
     ],
     "context": [
       "else if (added && passed) trayNote = tn(added, 'Added {n} clip, skipped {skipped} it could not open', 'Added {n} clips, skipped {skipped} it could not open', vars);"
@@ -163,7 +163,7 @@
   },
   "Added {n} clip|Added {n} clips": {
     "where": [
-      "src/renderer/app.js:384"
+      "src/renderer/app.js:387"
     ],
     "context": [
       "else if (added) trayNote = tn(added, 'Added {n} clip', 'Added {n} clips');"
@@ -171,7 +171,7 @@
   },
   "An export is already running": {
     "where": [
-      "src/main.cjs:394"
+      "src/main.cjs:411"
     ],
     "context": [
       "if (running) return { ok: false, error: words.t('An export is already running') };"
@@ -187,7 +187,7 @@
   },
   "Bottom": {
     "where": [
-      "src/renderer/app.js:1668"
+      "src/renderer/app.js:1671"
     ],
     "context": [
       "el('pan-b').textContent = panAxis === 'x' ? t('Right') : t('Bottom');"
@@ -285,7 +285,7 @@
   },
   "Cut: how block {a} meets block {b}. Click to choose cut, fade or slide.": {
     "where": [
-      "src/renderer/app.js:692"
+      "src/renderer/app.js:695"
     ],
     "context": [
       ": t('Cut: how block {a} meets block {b}. Click to choose cut, fade or slide.', vars);"
@@ -317,7 +317,7 @@
   },
   "Drag a block here to set it aside.": {
     "where": [
-      "src/renderer/app.js:1293"
+      "src/renderer/app.js:1296"
     ],
     "context": [
       ": t('Drag a block here to set it aside.');"
@@ -333,7 +333,7 @@
   },
   "Drag a clip from the tray to start cutting": {
     "where": [
-      "src/renderer/app.js:1294"
+      "src/renderer/app.js:1297"
     ],
     "context": [
       "el('track').dataset.empty = tray.length ? t('Drag a clip from the tray to start cutting') : t('Add videos to start');"
@@ -365,7 +365,7 @@
   },
   "Drag to trim the end": {
     "where": [
-      "src/renderer/app.js:659"
+      "src/renderer/app.js:662"
     ],
     "context": [
       "gripOut.title = t('Drag to trim the end');"
@@ -373,7 +373,7 @@
   },
   "Drag to trim the start": {
     "where": [
-      "src/renderer/app.js:636"
+      "src/renderer/app.js:639"
     ],
     "context": [
       "gripIn.title = t('Drag to trim the start');"
@@ -381,7 +381,7 @@
   },
   "Drop videos or a folder to add to the tray": {
     "where": [
-      "src/renderer/app.js:1892"
+      "src/renderer/app.js:1896"
     ],
     "context": [
       "say: () => (el('editor').hidden ? t('Drop videos or a folder to start') : t('Drop videos or a folder to add to the tray')),"
@@ -389,7 +389,7 @@
   },
   "Drop videos or a folder to start": {
     "where": [
-      "src/renderer/app.js:1892"
+      "src/renderer/app.js:1896"
     ],
     "context": [
       "say: () => (el('editor').hidden ? t('Drop videos or a folder to start') : t('Drop videos or a folder to add to the tray')),"
@@ -413,7 +413,7 @@
   },
   "Exporting {name}": {
     "where": [
-      "src/renderer/app.js:1735"
+      "src/renderer/app.js:1738"
     ],
     "context": [
       "what: t('Exporting {name}', { name: exporting.name }),"
@@ -421,7 +421,7 @@
   },
   "Fade: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.": {
     "where": [
-      "src/renderer/app.js:690"
+      "src/renderer/app.js:693"
     ],
     "context": [
       "b.title = kind === 'fade' ? t('Fade: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.', vars)"
@@ -429,7 +429,7 @@
   },
   "ffmpeg stopped": {
     "where": [
-      "src/main.cjs:300"
+      "src/main.cjs:304"
     ],
     "context": [
       "const last = causes.length ? causes[causes.length - 1].replace(/\\.$/, '') : words.t('ffmpeg stopped');"
@@ -445,7 +445,7 @@
   },
   "Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.": {
     "where": [
-      "src/main.cjs:301"
+      "src/main.cjs:305"
     ],
     "context": [
       "return words.t('Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.', {"
@@ -453,7 +453,7 @@
   },
   "Just Cut is not allowed to save in {folder}. Choose another place to save it.": {
     "where": [
-      "src/main.cjs:420"
+      "src/main.cjs:437"
     ],
     "context": [
       "throw new Error(words.t('Just Cut is not allowed to save in {folder}. Choose another place to save it.', { folder: dir }));"
@@ -461,7 +461,7 @@
   },
   "keeping {kept} of {length}": {
     "where": [
-      "src/renderer/app.js:1536"
+      "src/renderer/app.js:1539"
     ],
     "context": [
       "t('keeping {kept} of {length}', { kept: secs(c.out - c.in), length: secs(c.duration) }),"
@@ -469,7 +469,7 @@
   },
   "Keeping {percent}% of the height. Slide it to choose which part.": {
     "where": [
-      "src/renderer/app.js:1675"
+      "src/renderer/app.js:1678"
     ],
     "context": [
       ": t('Keeping {percent}% of the height. Slide it to choose which part.', { percent: kept });"
@@ -477,7 +477,7 @@
   },
   "Keeping {percent}% of the width. Slide it to choose which part.": {
     "where": [
-      "src/renderer/app.js:1674"
+      "src/renderer/app.js:1677"
     ],
     "context": [
       "? t('Keeping {percent}% of the width. Slide it to choose which part.', { percent: kept })"
@@ -485,7 +485,7 @@
   },
   "Left": {
     "where": [
-      "src/renderer/app.js:1667",
+      "src/renderer/app.js:1670",
       "src/renderer/index.html:130"
     ],
     "context": [
@@ -503,7 +503,7 @@
   },
   "Left out, no video found: {names}": {
     "where": [
-      "src/renderer/app.js:399"
+      "src/renderer/app.js:402"
     ],
     "context": [
       "if (refused.length && !trayNote) complain(t('Left out, no video found: {names}', { names: refused.join(', ') }));"
@@ -553,7 +553,7 @@
   },
   "No video found in {names}.": {
     "where": [
-      "src/renderer/app.js:392"
+      "src/renderer/app.js:395"
     ],
     "context": [
       "? t('No video found in {names}.', { names: refused.join(', ') })"
@@ -561,7 +561,7 @@
   },
   "No videos found in {folder}.": {
     "where": [
-      "src/renderer/app.js:1879"
+      "src/renderer/app.js:1883"
     ],
     "context": [
       "complain(picked.name ? t('No videos found in {folder}.', { folder: picked.name }) : t('No videos found in that folder.'));"
@@ -569,7 +569,7 @@
   },
   "No videos found in that folder.": {
     "where": [
-      "src/renderer/app.js:1879"
+      "src/renderer/app.js:1883"
     ],
     "context": [
       "complain(picked.name ? t('No videos found in {folder}.', { folder: picked.name }) : t('No videos found in that folder.'));"
@@ -577,7 +577,7 @@
   },
   "Nothing in that could be read as video.": {
     "where": [
-      "src/renderer/app.js:393"
+      "src/renderer/app.js:396"
     ],
     "context": [
       ": t('Nothing in that could be read as video.'));"
@@ -585,7 +585,7 @@
   },
   "Nothing was saved. Your clips are untouched.": {
     "where": [
-      "src/renderer/app.js:1779"
+      "src/renderer/app.js:1782"
     ],
     "context": [
       "run.done({ title: t('Stopped.'), detail: t('Nothing was saved. Your clips are untouched.'), reveal: false, tone: 'over' });"
@@ -593,7 +593,7 @@
   },
   "Only what is on the timeline goes into the video.": {
     "where": [
-      "src/renderer/app.js:1292"
+      "src/renderer/app.js:1295"
     ],
     "context": [
       "? t('Only what is on the timeline goes into the video.')"
@@ -617,7 +617,7 @@
   },
   "Plays at its normal speed in the finished video.": {
     "where": [
-      "src/renderer/app.js:1549"
+      "src/renderer/app.js:1552"
     ],
     "context": [
       "if (s === 1) return t('Plays at its normal speed in the finished video.');"
@@ -641,7 +641,7 @@
   },
   "Reading {name}": {
     "where": [
-      "src/renderer/app.js:1272"
+      "src/renderer/app.js:1275"
     ],
     "context": [
       "row.title = t('Reading {name}', { name: w.name });"
@@ -657,7 +657,7 @@
   },
   "Redo ({keys})": {
     "where": [
-      "src/renderer/app.js:820"
+      "src/renderer/app.js:823"
     ],
     "context": [
       "el('redo').title = t('Redo ({keys})', { keys: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y' });"
@@ -673,7 +673,7 @@
   },
   "Remove {clip} from the timeline": {
     "where": [
-      "src/renderer/app.js:665"
+      "src/renderer/app.js:668"
     ],
     "context": [
       "trash.setAttribute('aria-label', t('Remove {clip} from the timeline', { clip: labelOf(c) }));"
@@ -681,7 +681,7 @@
   },
   "Remove {clip}?": {
     "where": [
-      "src/renderer/app.js:1615"
+      "src/renderer/app.js:1618"
     ],
     "context": [
       ": t('Remove {clip}?', { clip: labelOf(c) });"
@@ -689,7 +689,7 @@
   },
   "Remove {name} from the timeline?": {
     "where": [
-      "src/renderer/app.js:1614"
+      "src/renderer/app.js:1617"
     ],
     "context": [
       "? t('Remove {name} from the timeline?', { name: c.name })"
@@ -697,7 +697,7 @@
   },
   "Remove from the timeline (Delete)": {
     "where": [
-      "src/renderer/app.js:664"
+      "src/renderer/app.js:667"
     ],
     "context": [
       "trash.title = t('Remove from the timeline (Delete)');"
@@ -721,7 +721,7 @@
   },
   "Right": {
     "where": [
-      "src/renderer/app.js:1668",
+      "src/renderer/app.js:1671",
       "src/renderer/index.html:130"
     ],
     "context": [
@@ -739,7 +739,7 @@
   },
   "Settings": {
     "where": [
-      "src/renderer/app.js:1856"
+      "src/renderer/app.js:1860"
     ],
     "context": [
       "const SIDE_TABS = [['video', t('Whole video')], ['settings', t('Settings')]];"
@@ -755,7 +755,7 @@
   },
   "Slide: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.": {
     "where": [
-      "src/renderer/app.js:691"
+      "src/renderer/app.js:694"
     ],
     "context": [
       ": kind === 'slide' ? t('Slide: how block {a} meets block {b}, over {seconds}. Click to choose cut, fade or slide.', vars)"
@@ -779,7 +779,7 @@
   },
   "Speed in the finished video": {
     "where": [
-      "src/renderer/app.js:650",
+      "src/renderer/app.js:653",
       "src/renderer/index.html:81"
     ],
     "context": [
@@ -837,7 +837,7 @@
   },
   "Take {clip} out of the tray": {
     "where": [
-      "src/renderer/app.js:1264"
+      "src/renderer/app.js:1267"
     ],
     "context": [
       "iconButton('tray-out', 'close', t('Take {clip} out of the tray', { clip: labelOf(c) })));"
@@ -845,7 +845,7 @@
   },
   "That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.": {
     "where": [
-      "src/main.cjs:407"
+      "src/main.cjs:424"
     ],
     "context": [
       "throw new Error(words.t('That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.'));"
@@ -877,7 +877,7 @@
   },
   "The export did not finish.": {
     "where": [
-      "src/renderer/app.js:1784"
+      "src/renderer/app.js:1787"
     ],
     "context": [
       "run.failed((r && (r.error || r.message)) || t('The export did not finish.'));"
@@ -909,7 +909,7 @@
   },
   "The folder {folder} is not there any more, so {name} could not be saved. Choose another place to save it.": {
     "where": [
-      "src/main.cjs:417"
+      "src/main.cjs:434"
     ],
     "context": [
       "throw new Error(words.t('The folder {folder} is not there any more, so {name} could not be saved. Choose another place to save it.', { folder: dir, name: path.basename(String(out)) }));"
@@ -925,7 +925,7 @@
   },
   "The sound keeps its pitch.": {
     "where": [
-      "src/renderer/app.js:1556"
+      "src/renderer/app.js:1559"
     ],
     "context": [
       "return c.hasAudio ? said + ' ' + t('The sound keeps its pitch.') : said;"
@@ -933,7 +933,7 @@
   },
   "There is already a file with that name, and Just Cut never writes over one. Pick another name.": {
     "where": [
-      "src/main.cjs:410"
+      "src/main.cjs:427"
     ],
     "context": [
       "throw new Error(words.t('There is already a file with that name, and Just Cut never writes over one. Pick another name.'));"
@@ -941,7 +941,7 @@
   },
   "There is not enough on both sides of the playhead to split there.": {
     "where": [
-      "src/renderer/app.js:896"
+      "src/renderer/app.js:899"
     ],
     "context": [
       "return complain(t('There is not enough on both sides of the playhead to split there.'));"
@@ -950,7 +950,7 @@
   "There is nothing on the timeline yet": {
     "where": [
       "src/engine.cjs:152",
-      "src/main.cjs:397"
+      "src/main.cjs:414"
     ],
     "context": [
       "if (!clips.length) throw new Error(say().t('There is nothing on the timeline yet'));",
@@ -999,7 +999,7 @@
   },
   "Those could not be read. {reason}": {
     "where": [
-      "src/renderer/app.js:358"
+      "src/renderer/app.js:361"
     ],
     "context": [
       "return complain(t('Those could not be read. {reason}', { reason: plainError(e) }));"
@@ -1023,7 +1023,7 @@
   },
   "Too big to send? Just Fits shrinks it to fit.": {
     "where": [
-      "src/renderer/app.js:242"
+      "src/renderer/app.js:245"
     ],
     "context": [
       "if (bytes > SEND_LIMIT) familyHint.show('justfits', t('Too big to send? Just Fits shrinks it to fit.'));"
@@ -1031,7 +1031,7 @@
   },
   "Top": {
     "where": [
-      "src/renderer/app.js:1667"
+      "src/renderer/app.js:1670"
     ],
     "context": [
       "el('pan-a').textContent = panAxis === 'x' ? t('Left') : t('Top');"
@@ -1055,7 +1055,7 @@
   },
   "Undo ({keys})": {
     "where": [
-      "src/renderer/app.js:819"
+      "src/renderer/app.js:822"
     ],
     "context": [
       "el('undo').title = t('Undo ({keys})', { keys: mac ? 'Cmd+Z' : 'Ctrl+Z' });"

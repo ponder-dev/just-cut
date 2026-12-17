@@ -77,6 +77,8 @@ const BRIDGE = [
   'language', 'translationMistake',
   // A sibling tool's page, by id (the kit's family hints).
   'openSibling', 'reloadWindow',
+  // Your turn in a flow (the kit's, kit/turn.cjs): an object of three functions.
+  'turn',
 ];
 
 app.disableHardwareAcceleration();
@@ -96,6 +98,7 @@ const GROUPS = [
   ['Copy skill', /Copy skill/, []],
   ['folder', /folder|^the note for one clip|^the link out|^a path that|^a clip found/i, ['folder drop']],
   ['cancel', /^cancel/, ['cancel']],
+  ['your turn', /^turn:|^fit in a flow/, ['turn']],
 ];
 function reportGroups() {
   const left = problems.slice();
@@ -783,6 +786,124 @@ async function checkCancel(win) {
   }
 }
 
+/* --- your turn in a flow (CONTRACT.md section 13) ------------------------ */
+
+/*
+ * The belt opens the window with --belt-turn <handoff.json>. Drives the real
+ * window the way a flow does: a handoff that is not understood leaves the
+ * start screen alone; a good one loads the file as if dropped, shows the bar,
+ * offers the flow's folder to Export with no dialog, wakes Done up once there
+ * is a result, and writes the done file (whole, with outputs only in the
+ * folder) when Done or Skip is pressed.
+ */
+async function checkYourTurn(win) {
+  let ffmpeg;
+  try {
+    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+  } catch (e) {
+    skipped.add('turn'); console.log('turn: skipped, no ffmpeg to make a clip with');
+    return;
+  }
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-turn-')));
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (code, ms = 8000) => { for (let n = 0; n < ms / 100; n++) { if (await js(code)) return true; await wait(100); } return false; };
+  const realSave = dialog.showSaveDialog;
+  let asked = 0;
+  dialog.showSaveDialog = async () => { asked++; return { canceled: true }; };
+  const belt = main.turn();
+  const run = path.join(root, 'run');
+  const clip = path.join(root, 'in', 'clip.mp4');
+  const handoff = (n, extra = {}) => {
+    const work = path.join(run, `turn-${n}`);
+    fs.mkdirSync(work, { recursive: true });
+    const h = { schema: 'ponderdev.turn/1', flow: 'Promo short', step: n, of: 5, tool: 'justcut', files: [clip], address: null, args: [],
+      workDir: work, done: path.join(run, `turn-${n}.done.json`), rest: [{ tool: 'justcolor', mode: 'auto' }, { tool: 'justsound', mode: 'turn' }], ...extra };
+    const file = path.join(run, `turn-${n}.json`);
+    fs.writeFileSync(file, JSON.stringify(h));
+    return { h, file };
+  };
+  const bar = () => js(`(() => { const b = document.querySelector('.k-turn'); if (!b || b.hidden) return null;
+    return { where: b.querySelector('.k-turn-where').textContent, next: b.querySelector('.k-turn-next').textContent,
+      done: b.querySelector('.k-turn-done').disabled, skip: b.querySelector('.k-turn-skip').disabled, actions: !b.querySelector('.k-turn-actions').hidden,
+      high: Math.round(b.getBoundingClientRect().height), top: Math.round(b.getBoundingClientRect().top) }; })()`);
+  try {
+    fs.mkdirSync(path.dirname(clip), { recursive: true });
+    require('node:child_process').execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10',
+      '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', clip]);
+    const open = async () => { await win.loadFile(path.join(RENDERER, 'index.html')); await wait(700); };
+
+    // 1. A handoff that is not understood: the app starts as it always did.
+    const bad = handoff(1, { schema: 'ponderdev.turn/9' });
+    if (belt.take(['app', '--belt-turn', bad.file])) problems.push('turn: a handoff with another schema was taken');
+    if (belt.take(['app', '--belt-turn', path.join(run, 'nothing.json')])) problems.push('turn: a handoff that is not there was taken');
+    if (belt.take(['app', '--belt-turn'])) problems.push('turn: a flag with no file was taken');
+    await open();
+    if (await bar()) problems.push('turn: a handoff that was not understood still showed the bar');
+    const start = await js(`!document.getElementById('start').hidden && document.getElementById('editor').hidden`);
+    if (!start) problems.push('turn: a handoff that was not understood did not leave the start screen');
+    if (belt.outputFor('x.mp4')) problems.push('turn: a handoff that was not understood still offered a folder');
+
+    // 2. A good one: the file is loaded as if dropped, the bar says where this is.
+    const one = handoff(2);
+    if (!belt.take(['app', '--belt-turn', one.file])) problems.push('turn: a good handoff was refused');
+    await open();
+    if (!(await until(`document.querySelectorAll('#track .clip').length === 1`))) problems.push('turn: the handed file did not land on the timeline');
+    let b = await bar();
+    if (!b || b.where !== 'Step 2 of 5 in Promo short' || b.next !== 'Next: Just Color, then 1 more step') problems.push('turn: the bar says ' + JSON.stringify(b));
+    if (b && (!b.done || !b.actions)) problems.push('turn: Done was awake before there was a result: ' + JSON.stringify(b));
+    if (b && b.high > 40) problems.push('turn: the bar is ' + b.high + ' pixels tall, it should be one slim strip');
+    if ((await js(`document.getElementById('start').hidden`)) !== true) problems.push('turn: the start screen was not skipped');
+    // the bar costs the window nothing, in the editor at both sizes and at its narrowest
+    await checkFit(win, 'in a flow');
+    {
+      const { fitCheck } = require('../src/kit/window.cjs');
+      const least = win.getMinimumSize();
+      win.setMinimumSize(320, 320);
+      // At its narrowest the editor is one column that scrolls by design (checked above at the wide sizes), so
+      // only the bar itself is held to the smallest window: both buttons wholly in view, one strip tall.
+      try { problems.push(...(await fitCheck(win, [[least[0], least[1]]])).filter((p) => /flow bar/.test(p)).map((p) => `fit in a flow (smallest): ${p}`)); } finally { win.setMinimumSize(...least); }
+    }
+    // Export goes to the flow's folder with no dialog.
+    await js(`document.getElementById('go').click()`);
+    if (!(await until(`/Done\./.test(document.getElementById('run').textContent)`, 20000))) problems.push('turn: the export did not finish: ' + await js(`document.getElementById('run').textContent`));
+    if (asked) problems.push('turn: Export asked where to save, in a flow it should use the flow\'s folder');
+    const made = fs.readdirSync(one.h.workDir);
+    if (made.length !== 1 || !/\.mp4$/.test(made[0])) problems.push('turn: the flow\'s folder holds ' + JSON.stringify(made));
+    if (fs.readdirSync(path.dirname(clip)).join() !== 'clip.mp4') problems.push('turn: something was written beside the original: ' + fs.readdirSync(path.dirname(clip)).join());
+    b = await bar();
+    if (!b || b.done) problems.push('turn: Done did not wake up after the export: ' + JSON.stringify(b));
+    if (fs.existsSync(one.h.done)) problems.push('turn: the done file was written before Done was pressed');
+    await js(`document.querySelector('.k-turn-done').click()`);
+    if (!(await until(`/carries on/.test(document.querySelector('.k-turn-next').textContent)`))) problems.push('turn: the bar did not say the flow carries on');
+    if (!fs.existsSync(one.h.done)) problems.push('turn: Done wrote no done file');
+    else {
+      const o = JSON.parse(fs.readFileSync(one.h.done, 'utf8'));
+      if (o.schema !== 'ponderdev.turn-done/1' || o.status !== 'done' || o.outputs.length !== 1 || o.outputs[0] !== path.join(one.h.workDir, made[0])) problems.push('turn: the done file says ' + JSON.stringify(o));
+    }
+    if (fs.readdirSync(run).some((f) => f.endsWith('.tmp'))) problems.push('turn: a .tmp file was left by the done file');
+    if (belt.active) problems.push('turn: the turn is still open after Done');
+
+    // 3. Skip: no result, nothing carried, and a second handoff takes the window over.
+    const two = handoff(3);
+    if (!belt.take(['app', '--belt-turn', two.file])) problems.push('turn: the second handoff was refused');
+    await open();
+    b = await bar();
+    if (!b || b.where !== 'Step 3 of 5 in Promo short') problems.push('turn: the second bar says ' + JSON.stringify(b));
+    await js(`document.querySelector('.k-turn-skip').click()`);
+    if (!(await until(`/carries on/.test(document.querySelector('.k-turn-next').textContent)`))) problems.push('turn: Skip did not say the flow carries on');
+    const sk = fs.existsSync(two.h.done) ? JSON.parse(fs.readFileSync(two.h.done, 'utf8')) : null;
+    if (!sk || sk.status !== 'skipped' || sk.outputs.length) problems.push('turn: Skip wrote ' + JSON.stringify(sk));
+    if (fs.readdirSync(two.h.workDir).length) problems.push('turn: a skipped step left files in the flow\'s folder');
+  } catch (err) {
+    problems.push('turn: ' + err.message);
+  } finally {
+    dialog.showSaveDialog = realSave;
+    if (!win.isDestroyed()) { await win.loadFile(path.join(RENDERER, 'index.html')); await wait(500); }
+    tidy(root);
+  }
+}
+
 /* --- the window --------------------------------------------------------- */
 
 /* --- the work, across a language switch -------------------------------- */
@@ -978,8 +1099,9 @@ app.whenReady().then(async () => {
     const licences = document.getElementById('licences');
     return {
       bridgeIsThere: typeof window.justcut === 'object' && window.justcut !== null,
-      missing: ${JSON.stringify(BRIDGE)}.filter((k) => k !== 'version' && k !== 'folderButton' && typeof bridge[k] !== 'function'),
+      missing: ${JSON.stringify(BRIDGE)}.filter((k) => k !== 'version' && k !== 'folderButton' && k !== 'turn' && typeof bridge[k] !== 'function'),
       version: bridge.version,
+      turnBridge: bridge.turn && Object.keys(bridge.turn).sort().join(',') + ':' + Object.values(bridge.turn).every((f) => typeof f === 'function'),
       footerText: (document.querySelector('footer') || {}).textContent || '',
       footerOrder: [...(document.querySelector('footer') || { children: [] }).children].map((n) => n.className),
       // The licences lead the left place, which the language shares.
@@ -1014,6 +1136,7 @@ app.whenReady().then(async () => {
 
   if (!checks.bridgeIsThere) problems.push('the preload did not expose window.justcut at all');
   if (checks.missing.length) problems.push('the bridge is missing: ' + checks.missing.join(', '));
+  if (checks.turnBridge !== 'answer,current,onTurn:true') problems.push('the bridge\'s turn is not answer, current and onTurn: ' + checks.turnBridge);
   if (checks.extra.length) problems.push('the bridge exposes more than it promised: ' + checks.extra.join(', '));
   const pkgVersion = require('../package.json').version;
   if (checks.version !== pkgVersion) problems.push(`the bridge's version is ${checks.version}, package.json says ${pkgVersion}`);
@@ -1109,6 +1232,7 @@ app.whenReady().then(async () => {
   checkExportWords();
   await checkStatesAndVeil(win);
   await checkCancel(win);
+  await checkYourTurn(win);
   await checkOldSetting(win);
   await checkLanguageSwitch(win);
 

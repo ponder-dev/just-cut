@@ -44,6 +44,8 @@ const { frame, dress } = require('./kit/window.cjs');
 // they are.
 const { language } = require('./kit/lang.cjs');
 const { offerMenuEntry } = require('./kit/desktop.cjs');
+// Your turn in a flow (CONTRACT.md section 13): the belt opens this window with files handed in.
+const { create: createTurn } = require('./kit/turn.cjs');
 const { family } = require('./kit/family.cjs');
 const words = language({
   ipcMain, shell,
@@ -65,6 +67,8 @@ let quitAfterExport = false;
 // to itself, Windows starts an Open window in Downloads, which is usually
 // empty and filtered to nothing.
 let lastOpenDir = null;
+// The flow the window was opened for, if any (set in registerHandlers, before the first window).
+let beltTurn = null;
 
 /* --- the bundled binaries --------------------------------------------- */
 
@@ -308,7 +312,17 @@ function plainExportError(err, out) {
  * own window. Without that the test would be checking a renderer that has
  * nothing to talk to, and would miss a handler going missing here.
  */
-function registerHandlers() {
+function registerHandlers({ argv = process.argv } = {}) {
+  // Read before the first window is made. Files handed in go through the same
+  // door a dropped file does, and once the person says Done or Skip the window
+  // closes itself (a test keeps it open).
+  beltTurn = createTurn({
+    app, ipcMain, tool: 'justcut', argv,
+    admit: (paths) => gatherChosen(paths),
+    getWindow: () => win,
+    afterAnswer: () => { if (process.env.JUST_TEST_NO_WINDOW !== '1') setTimeout(() => app.quit(), 1500); },
+  });
+
   // Nothing in this app navigates and nothing opens a second window of its
   // own, so both are refused rather than filtered. There is no allowlist to
   // get wrong if there is no allowlist.
@@ -383,6 +397,9 @@ function registerHandlers() {
   });
 
   ipcMain.handle('choose-output', async (_e, defaultName) => {
+    // In a flow the result goes into the flow's folder, under a free name, with no dialog.
+    const inTheFlow = beltTurn && beltTurn.outputFor(defaultName || 'edit.mp4');
+    if (inTheFlow) return inTheFlow;
     const r = await dialog.showSaveDialog(win, {
       defaultPath: defaultName || 'edit.mp4',
       filters: [{ name: words.t('MP4 video'), extensions: ['mp4'] }],
@@ -537,4 +554,5 @@ if (process.env.JUST_TEST_NO_WINDOW !== '1') {
 module.exports = {
   registerHandlers, serveMedia, allowMedia, gatherChosen, binary, mediaUrl,
   historyKey, wireHistoryKeys, plainExportError, WINDOW_OPTIONS, MEDIA_SCHEME,
+  turn: () => beltTurn,
 };

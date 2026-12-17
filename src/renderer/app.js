@@ -231,6 +231,9 @@ run.buttons.cancel.id = 'cancel';
 run.buttons.reveal.id = 'reveal';
 run.buttons.again.id = 'again';
 run.buttons.retry.id = 'retry';
+// Opened by a flow for one step: files handed in take the dropped-file path, a bar says where
+// this is, and Done and Skip answer (the kit's turn part). Outside a flow it does nothing.
+const belt = Kit.turn({ bridge: bridge.turn, onFiles: (paths, admitted) => addFiles(paths, admitted) });
 let lastExport = null;
 let lastDone = null;   // what the done card says, kept so a language switch can put it back
 // A sibling tool for what comes next: an export too big to send
@@ -1796,6 +1799,7 @@ async function exportNow() {
 function showDone(d) {
   lastExport = d.path;
   lastDone = d;
+  belt.made(d.path);   // in a flow, a result in the flow's folder wakes Done up
   const facts = [baseName(d.path)];
   if (d.size && d.size.w && d.size.h) facts.push(d.size.w + 'x' + d.size.h);
   facts.push(mmss(d.length));
