@@ -344,7 +344,6 @@ ship.
 ```sh
 npm test                 # everything that needs no window, ffmpeg tests included
 npm run test:window      # the window boots and renders, offscreen
-npm run test:all         # both
 ```
 
 `plan.test.cjs` covers the decisions, `render.test.cjs` pins the exact ffmpeg
