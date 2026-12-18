@@ -692,7 +692,7 @@
   #run > section:has(> div) { padding: 10px 14px; }
 }
 
-/* ----------------------------------------------- restoring, caption, footer --- */
+/* ----------------------------------------------- restoring and caption --- */
 
 /* Shown in place of the start screen while a language switch puts the edit back. */
 .restoring {
@@ -707,13 +707,3 @@
 
 /* The tray's caption wraps wherever it must, a long folder name included, and never runs out of the tray. */
 #tray-hint { min-width: 0; overflow-wrap: anywhere; }
-
-/* The footer's language button reads and acts as a button: an edge, room round the words, a hover and a focus ring. */
-.k-footer .k-footer-lang {
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--text);
-}
-.k-footer .k-footer-lang:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.k-footer .k-footer-lang:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
