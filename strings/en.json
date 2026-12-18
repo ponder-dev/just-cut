@@ -115,7 +115,7 @@
   },
   "Add a folder": {
     "where": [
-      "src/renderer/index.html:54"
+      "src/renderer/index.html:57"
     ],
     "context": [
       "<button type=\"button\" id=\"add-folder\" class=\"btn btn-ghost btn-tight\" hidden data-t>Add a folder</button>"
@@ -123,7 +123,7 @@
   },
   "Add videos": {
     "where": [
-      "src/renderer/index.html:53"
+      "src/renderer/index.html:56"
     ],
     "context": [
       "<button type=\"button\" id=\"add\" class=\"btn btn-ghost btn-tight\" data-t>Add videos</button>"
@@ -179,7 +179,7 @@
   },
   "Ask before removing a clip": {
     "where": [
-      "src/renderer/index.html:137"
+      "src/renderer/index.html:140"
     ],
     "context": [
       "<label class=\"check\"><input type=\"checkbox\" id=\"set-ask-remove\"> <span data-t>Ask before removing a clip</span></label>"
@@ -268,7 +268,7 @@
   "Cut": {
     "where": [
       "src/renderer/app.js:118",
-      "src/renderer/index.html:166"
+      "src/renderer/index.html:169"
     ],
     "context": [
       "const JOIN_LABEL = { cut: t('Cut'), fade: t('Fade'), slide: t('Slide') };",
@@ -293,7 +293,7 @@
   },
   "Delete": {
     "where": [
-      "src/renderer/index.html:184"
+      "src/renderer/index.html:187"
     ],
     "context": [
       "<dt data-t>Delete</dt><dd data-t>Remove the selected block.</dd>"
@@ -301,7 +301,7 @@
   },
   "Don't ask again": {
     "where": [
-      "src/renderer/index.html:209"
+      "src/renderer/index.html:212"
     ],
     "context": [
       "<label class=\"check ask-check\"><input type=\"checkbox\" id=\"ask-remove-never\"> <span data-t>Don't ask again</span></label>"
@@ -309,7 +309,7 @@
   },
   "Drag a block": {
     "where": [
-      "src/renderer/index.html:176"
+      "src/renderer/index.html:179"
     ],
     "context": [
       "<dt data-t>Drag a block</dt><dd data-t>Move it. Onto the tray to set it aside.</dd>"
@@ -325,7 +325,7 @@
   },
   "Drag a block's edge": {
     "where": [
-      "src/renderer/index.html:177"
+      "src/renderer/index.html:180"
     ],
     "context": [
       "<dt data-t>Drag a block's edge</dt><dd data-t>Trim it.</dd>"
@@ -341,7 +341,7 @@
   },
   "Drag a tile in the tray": {
     "where": [
-      "src/renderer/index.html:178"
+      "src/renderer/index.html:181"
     ],
     "context": [
       "<dt data-t>Drag a tile in the tray</dt><dd data-t>Put it on the timeline where you let go.</dd>"
@@ -349,7 +349,7 @@
   },
   "Drag along here to move through the video": {
     "where": [
-      "src/renderer/index.html:66"
+      "src/renderer/index.html:69"
     ],
     "context": [
       "<div class=\"lane\" id=\"lane\" title=\"Drag along here to move through the video\" data-t-title=\"Drag along here to move through the video\"></div>"
@@ -357,7 +357,7 @@
   },
   "Drag along the strip": {
     "where": [
-      "src/renderer/index.html:179"
+      "src/renderer/index.html:182"
     ],
     "context": [
       "<dt data-t>Drag along the strip</dt><dd data-t>Move through the video.</dd>"
@@ -397,7 +397,7 @@
   },
   "Export": {
     "where": [
-      "src/renderer/index.html:144"
+      "src/renderer/index.html:147"
     ],
     "context": [
       "<button type=\"button\" id=\"go\" class=\"btn btn-primary btn-wide\" data-t>Export</button>"
@@ -437,7 +437,7 @@
   },
   "How one clip meets the next": {
     "where": [
-      "src/renderer/index.html:165"
+      "src/renderer/index.html:168"
     ],
     "context": [
       "<div class=\"join-picker\" id=\"join-picker\" role=\"menu\" aria-label=\"How one clip meets the next\" data-t-aria-label=\"How one clip meets the next\" hidden>"
@@ -486,7 +486,7 @@
   "Left": {
     "where": [
       "src/renderer/app.js:1670",
-      "src/renderer/index.html:130"
+      "src/renderer/index.html:133"
     ],
     "context": [
       "el('pan-a').textContent = panAxis === 'x' ? t('Left') : t('Top');",
@@ -495,7 +495,7 @@
   },
   "Left and right arrows": {
     "where": [
-      "src/renderer/index.html:183"
+      "src/renderer/index.html:186"
     ],
     "context": [
       "<dt data-t>Left and right arrows</dt><dd data-t>Step a tenth of a second. With Shift, a second.</dd>"
@@ -511,7 +511,7 @@
   },
   "Move it. Onto the tray to set it aside.": {
     "where": [
-      "src/renderer/index.html:176"
+      "src/renderer/index.html:179"
     ],
     "context": [
       "<dt data-t>Drag a block</dt><dd data-t>Move it. Onto the tray to set it aside.</dd>"
@@ -519,7 +519,7 @@
   },
   "Move through the video.": {
     "where": [
-      "src/renderer/index.html:179"
+      "src/renderer/index.html:182"
     ],
     "context": [
       "<dt data-t>Drag along the strip</dt><dd data-t>Move through the video.</dd>"
@@ -527,8 +527,8 @@
   },
   "Moves and keys": {
     "where": [
-      "src/renderer/index.html:174",
-      "src/renderer/index.html:55"
+      "src/renderer/index.html:177",
+      "src/renderer/index.html:58"
     ],
     "context": [
       "<p class=\"ask-title\" id=\"help-keys-title\" data-t>Moves and keys</p>",
@@ -537,7 +537,7 @@
   },
   "Moves and keys (?)": {
     "where": [
-      "src/renderer/index.html:55"
+      "src/renderer/index.html:58"
     ],
     "context": [
       "<button type=\"button\" id=\"help\" class=\"btn btn-ghost btn-tight btn-icon-sm help-btn\" aria-label=\"Moves and keys\" title=\"Moves and keys (?)\" data-t-aria-label=\"Moves and keys\" data-t-title=\"Moves and keys (?)\">?</button>"
@@ -601,7 +601,7 @@
   },
   "Pinch, or Ctrl and scroll": {
     "where": [
-      "src/renderer/index.html:181"
+      "src/renderer/index.html:184"
     ],
     "context": [
       "<dt data-t>Pinch, or Ctrl and scroll</dt><dd data-t>Zoom the timeline.</dd>"
@@ -609,7 +609,7 @@
   },
   "Play and pause.": {
     "where": [
-      "src/renderer/index.html:182"
+      "src/renderer/index.html:185"
     ],
     "context": [
       "<dt data-t>Space</dt><dd data-t>Play and pause.</dd>"
@@ -625,7 +625,7 @@
   },
   "Put it on the timeline where you let go.": {
     "where": [
-      "src/renderer/index.html:178"
+      "src/renderer/index.html:181"
     ],
     "context": [
       "<dt data-t>Drag a tile in the tray</dt><dd data-t>Put it on the timeline where you let go.</dd>"
@@ -633,7 +633,7 @@
   },
   "Quick speeds": {
     "where": [
-      "src/renderer/index.html:85"
+      "src/renderer/index.html:88"
     ],
     "context": [
       "<div class=\"picks\" id=\"speed-picks\" role=\"group\" aria-label=\"Quick speeds\" data-t-aria-label=\"Quick speeds\">"
@@ -649,7 +649,7 @@
   },
   "Redo": {
     "where": [
-      "src/renderer/index.html:48"
+      "src/renderer/index.html:51"
     ],
     "context": [
       "<button type=\"button\" id=\"redo\" class=\"btn btn-ghost btn-tight btn-icon-sm\" aria-label=\"Redo\" data-t-aria-label=\"Redo\" disabled>"
@@ -665,7 +665,7 @@
   },
   "Remove": {
     "where": [
-      "src/renderer/index.html:212"
+      "src/renderer/index.html:215"
     ],
     "context": [
       "<button type=\"submit\" value=\"remove\" class=\"btn btn-primary btn-tight\" id=\"ask-remove-yes\" data-t>Remove</button>"
@@ -705,7 +705,7 @@
   },
   "Remove the selected block.": {
     "where": [
-      "src/renderer/index.html:184"
+      "src/renderer/index.html:187"
     ],
     "context": [
       "<dt data-t>Delete</dt><dd data-t>Remove the selected block.</dd>"
@@ -713,16 +713,24 @@
   },
   "Remove this clip from the timeline?": {
     "where": [
-      "src/renderer/index.html:208"
+      "src/renderer/index.html:211"
     ],
     "context": [
       "<p class=\"ask-title\" id=\"ask-remove-title\" data-t>Remove this clip from the timeline?</p>"
     ]
   },
+  "Restoring your edit": {
+    "where": [
+      "src/renderer/index.html:26"
+    ],
+    "context": [
+      "<div id=\"restoring\" class=\"restoring\" role=\"status\" hidden><span class=\"spin\"></span><span data-t>Restoring your edit</span></div>"
+    ]
+  },
   "Right": {
     "where": [
       "src/renderer/app.js:1671",
-      "src/renderer/index.html:130"
+      "src/renderer/index.html:133"
     ],
     "context": [
       "el('pan-b').textContent = panAxis === 'x' ? t('Right') : t('Bottom');",
@@ -731,7 +739,7 @@
   },
   "Same as the first clip": {
     "where": [
-      "src/renderer/index.html:118"
+      "src/renderer/index.html:121"
     ],
     "context": [
       "<option value=\"source\" data-t>Same as the first clip</option>"
@@ -747,7 +755,7 @@
   },
   "Shape of the finished video": {
     "where": [
-      "src/renderer/index.html:116"
+      "src/renderer/index.html:119"
     ],
     "context": [
       "<label for=\"format\" data-t>Shape of the finished video</label>"
@@ -771,7 +779,7 @@
   },
   "Space": {
     "where": [
-      "src/renderer/index.html:182"
+      "src/renderer/index.html:185"
     ],
     "context": [
       "<dt data-t>Space</dt><dd data-t>Play and pause.</dd>"
@@ -780,7 +788,7 @@
   "Speed in the finished video": {
     "where": [
       "src/renderer/app.js:653",
-      "src/renderer/index.html:81"
+      "src/renderer/index.html:84"
     ],
     "context": [
       "badge.title = t('Speed in the finished video');",
@@ -789,7 +797,7 @@
   },
   "Split": {
     "where": [
-      "src/renderer/index.html:68"
+      "src/renderer/index.html:71"
     ],
     "context": [
       "<button type=\"button\" id=\"cut-here\" class=\"cut-here\" hidden data-t>Split</button>"
@@ -797,7 +805,7 @@
   },
   "Split at the playhead.": {
     "where": [
-      "src/renderer/index.html:180"
+      "src/renderer/index.html:183"
     ],
     "context": [
       "<dt>S</dt><dd data-t>Split at the playhead.</dd>"
@@ -805,7 +813,7 @@
   },
   "Split here": {
     "where": [
-      "src/renderer/index.html:52"
+      "src/renderer/index.html:55"
     ],
     "context": [
       "<button type=\"button\" id=\"split\" class=\"btn btn-ghost btn-tight\" data-t>Split here</button>"
@@ -813,7 +821,7 @@
   },
   "Square, 1:1": {
     "where": [
-      "src/renderer/index.html:120"
+      "src/renderer/index.html:123"
     ],
     "context": [
       "<option value=\"square\" data-t>Square, 1:1</option>"
@@ -821,7 +829,7 @@
   },
   "Start again?": {
     "where": [
-      "src/renderer/index.html:196"
+      "src/renderer/index.html:199"
     ],
     "context": [
       "<p class=\"ask-title\" id=\"ask-clear-title\" data-t>Start again?</p>"
@@ -829,7 +837,7 @@
   },
   "Step a tenth of a second. With Shift, a second.": {
     "where": [
-      "src/renderer/index.html:183"
+      "src/renderer/index.html:186"
     ],
     "context": [
       "<dt data-t>Left and right arrows</dt><dd data-t>Step a tenth of a second. With Shift, a second.</dd>"
@@ -975,7 +983,7 @@
   },
   "This clears the timeline and the tray. Undo brings it back.": {
     "where": [
-      "src/renderer/index.html:197"
+      "src/renderer/index.html:200"
     ],
     "context": [
       "<p class=\"hint\" data-t>This clears the timeline and the tray. Undo brings it back.</p>"
@@ -983,7 +991,7 @@
   },
   "This clip": {
     "where": [
-      "src/renderer/index.html:76"
+      "src/renderer/index.html:79"
     ],
     "context": [
       "<p class=\"eyebrow\" data-t>This clip</p>"
@@ -1007,7 +1015,7 @@
   },
   "Timeline": {
     "where": [
-      "src/renderer/index.html:42"
+      "src/renderer/index.html:45"
     ],
     "context": [
       "<h3 data-t>Timeline</h3>"
@@ -1015,7 +1023,7 @@
   },
   "Timeline zoom": {
     "where": [
-      "src/renderer/index.html:57"
+      "src/renderer/index.html:60"
     ],
     "context": [
       "<input type=\"range\" id=\"zoom\" min=\"6\" max=\"140\" step=\"1\" value=\"34\" aria-label=\"Timeline zoom\" data-t-aria-label=\"Timeline zoom\">"
@@ -1039,7 +1047,7 @@
   },
   "Tray": {
     "where": [
-      "src/renderer/index.html:104"
+      "src/renderer/index.html:107"
     ],
     "context": [
       "<label data-t>Tray</label>"
@@ -1047,7 +1055,7 @@
   },
   "Trim it.": {
     "where": [
-      "src/renderer/index.html:177"
+      "src/renderer/index.html:180"
     ],
     "context": [
       "<dt data-t>Drag a block's edge</dt><dd data-t>Trim it.</dd>"
@@ -1063,7 +1071,7 @@
   },
   "Undo and redo": {
     "where": [
-      "src/renderer/index.html:44"
+      "src/renderer/index.html:47"
     ],
     "context": [
       "<div class=\"history\" role=\"group\" aria-label=\"Undo and redo\" data-t-aria-label=\"Undo and redo\">"
@@ -1071,7 +1079,7 @@
   },
   "Undo, redo. Ctrl on Windows and Linux.": {
     "where": [
-      "src/renderer/index.html:185"
+      "src/renderer/index.html:188"
     ],
     "context": [
       "<dt>Cmd+Z, Shift+Cmd+Z</dt><dd data-t>Undo, redo. Ctrl on Windows and Linux.</dd>"
@@ -1079,7 +1087,7 @@
   },
   "Upright, 9:16": {
     "where": [
-      "src/renderer/index.html:119"
+      "src/renderer/index.html:122"
     ],
     "context": [
       "<option value=\"vertical\" data-t>Upright, 9:16</option>"
@@ -1087,7 +1095,7 @@
   },
   "What to keep in frame": {
     "where": [
-      "src/renderer/index.html:128"
+      "src/renderer/index.html:131"
     ],
     "context": [
       "<label for=\"pan\" data-t>What to keep in frame</label>"
@@ -1095,7 +1103,7 @@
   },
   "Wide, 16:9": {
     "where": [
-      "src/renderer/index.html:121"
+      "src/renderer/index.html:124"
     ],
     "context": [
       "<option value=\"wide\" data-t>Wide, 16:9</option>"
@@ -1103,7 +1111,7 @@
   },
   "Zoom": {
     "where": [
-      "src/renderer/index.html:56"
+      "src/renderer/index.html:59"
     ],
     "context": [
       "<label class=\"zoom-label\" for=\"zoom\" data-t>Zoom</label>"
@@ -1111,7 +1119,7 @@
   },
   "Zoom the timeline.": {
     "where": [
-      "src/renderer/index.html:181"
+      "src/renderer/index.html:184"
     ],
     "context": [
       "<dt data-t>Pinch, or Ctrl and scroll</dt><dd data-t>Zoom the timeline.</dd>"

@@ -2,8 +2,8 @@
   "_about": {
     "language": "Japanese",
     "machine": true,
-    "date": "2026-11-24",
-    "run": 19,
+    "date": "2026-12-18",
+    "run": 105,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -104,6 +104,7 @@
   "Remove from the timeline (Delete)": "タイムラインから削除（Delete）",
   "Remove the selected block.": "選択したブロックを削除します。",
   "Remove this clip from the timeline?": "このクリップをタイムラインから削除しますか？",
+  "Restoring your edit": "編集内容を復元しています",
   "Right": "右",
   "Same as the first clip": "最初のクリップと同じ",
   "Settings": "設定",

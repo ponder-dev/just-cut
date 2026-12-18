@@ -2,8 +2,8 @@
   "_about": {
     "language": "German",
     "machine": true,
-    "date": "2026-11-24",
-    "run": 19,
+    "date": "2026-12-18",
+    "run": 105,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -108,6 +108,7 @@
   "Remove from the timeline (Delete)": "Von der Zeitleiste entfernen (Entf)",
   "Remove the selected block.": "Den ausgewählten Block entfernen.",
   "Remove this clip from the timeline?": "Diesen Clip von der Zeitleiste entfernen?",
+  "Restoring your edit": "Ihre Bearbeitung wird wiederhergestellt",
   "Right": "Rechts",
   "Same as the first clip": "Wie der erste Clip",
   "Settings": "Einstellungen",

@@ -2,8 +2,8 @@
   "_about": {
     "language": "French",
     "machine": true,
-    "date": "2026-11-24",
-    "run": 19,
+    "date": "2026-12-18",
+    "run": 105,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -112,6 +112,7 @@
   "Remove from the timeline (Delete)": "Retirer de la timeline (Suppr)",
   "Remove the selected block.": "Retirer le bloc sélectionné.",
   "Remove this clip from the timeline?": "Retirer ce clip de la timeline ?",
+  "Restoring your edit": "Restauration de votre montage",
   "Right": "Droite",
   "Same as the first clip": "Identique au premier clip",
   "Settings": "Réglages",

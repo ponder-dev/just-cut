@@ -2,8 +2,8 @@
   "_about": {
     "language": "Spanish (neutral, for Spain and Latin America)",
     "machine": true,
-    "date": "2026-11-24",
-    "run": 19,
+    "date": "2026-12-18",
+    "run": 105,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -112,6 +112,7 @@
   "Remove from the timeline (Delete)": "Quitar de la línea de tiempo (Supr)",
   "Remove the selected block.": "Quita el bloque seleccionado.",
   "Remove this clip from the timeline?": "¿Quitar este clip de la línea de tiempo?",
+  "Restoring your edit": "Restaurando tu edición",
   "Right": "Derecha",
   "Same as the first clip": "Igual que el primer clip",
   "Settings": "Ajustes",
