@@ -931,6 +931,7 @@ async function checkWorkSurvivesSwitch(win) {
     }
     return false;
   };
+  const size0 = win.getContentSize();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-lang-'));
   const make = (name, secs) => {
     const file = path.join(dir, name);
@@ -954,6 +955,7 @@ async function checkWorkSurvivesSwitch(win) {
     selected: [...document.querySelectorAll('#track .clip')].findIndex((n) => n.classList.contains('sel')),
     done: (document.querySelector('.k-run-done-where') || {}).textContent || '',
     lang: document.documentElement.lang,
+    time: document.getElementById('time').textContent,
   }))()`);
   try {
     // A clean page, so nothing from an earlier check is in the way.
@@ -981,13 +983,21 @@ async function checkWorkSurvivesSwitch(win) {
     await js("document.getElementById('go').click()");
     if (!await until("((document.querySelector('.k-run-done-where') || {}).textContent || '').includes('finished.mp4')", 300)) return problems.push('work across a switch: the export did not finish');
 
+    // The playhead somewhere in the middle: the switch must not send it back to the start.
+    await js(`(() => { const r = document.getElementById('scrub'); r.value = '1500'; r.dispatchEvent(new Event('input')); })()`);
     const before = await state();
+    if (before.time.startsWith('0:00')) return problems.push('work across a switch: the test playhead was not moved off the start: ' + before.time);
     if (before.joins !== 'fade' || before.format !== 'square' || before.selected !== 1 || !before.done.includes('finished.mp4') || !before.blocks.includes('2x')) {
       return problems.push('work across a switch: the work was not built as planned: ' + JSON.stringify(before));
     }
 
     // A file that goes between the switch and the reload is left out, not fatal.
     fs.rmSync(gone);
+    // While the edit is being put back, the page says so and not the empty start screen.
+    let whileBack = null;
+    win.webContents.once('dom-ready', () => {
+      whileBack = js(`({ start: document.getElementById('start').hidden, restoring: !document.getElementById('restoring').hidden, editor: document.getElementById('editor').hidden })`).catch(() => null);
+    });
     await js(`document.getElementById('language').click()`);
     await js(`document.querySelector('.k-menu [data-value="pt"]').click()`);
     if (!await until(`document.documentElement.lang === 'pt' && document.querySelectorAll('#track .clip').length > 0`, 150)) {
@@ -996,7 +1006,10 @@ async function checkWorkSurvivesSwitch(win) {
     await until(`((document.querySelector('.k-run-done-where') || {}).textContent || '').includes('finished.mp4')`, 50);
     const after = await state();
     const trayNow = before.tray.split(' | ').filter((row) => !row.includes('gone two'));
-    for (const key of ['blocks', 'joins', 'format', 'selected', 'done']) {
+    const back = whileBack && await whileBack;
+    if (!back || back.restoring !== true || back.start !== true) problems.push('work across a switch: while the edit was coming back the page showed ' + JSON.stringify(back) + ', not the restoring state in place of the start screen');
+    if (await js(`document.getElementById('restoring').hidden`) !== true) problems.push('work across a switch: the restoring state stayed on screen after the edit came back');
+    for (const key of ['blocks', 'joins', 'format', 'selected', 'done', 'time']) {
       if (after[key] !== before[key]) problems.push(`work across a switch: ${key} was ${JSON.stringify(before[key])}, came back ${JSON.stringify(after[key])}`);
     }
     if (after.tray.includes('gone two') || !after.tray.includes('second two')) problems.push('work across a switch: the tray came back as ' + JSON.stringify(after.tray) + ' (the file that was gone should be left out, the other kept)');
@@ -1006,10 +1019,40 @@ async function checkWorkSurvivesSwitch(win) {
     if (doneText !== pt['Done.']) problems.push('work across a switch: the finished card says ' + JSON.stringify(doneText) + ', not ' + JSON.stringify(pt['Done.']));
     // Used once: a plain reload does not bring it back a second time.
     if (await js(`Object.keys(JSON.parse(window.localStorage.getItem('justcut.settings') || '{}').carry || {}).length`)) problems.push('work across a switch: the kept work was not cleared once it was used');
+
+    // The tray with five clips, in Japanese, at the window's smallest size: its caption must
+    // fit its box (wrapping is fine, running out of it is not).
+    await js(`document.getElementById('language').click()`);
+    await js(`document.querySelector('.k-menu [data-value="ja"]').click()`);
+    if (!await until(`document.documentElement.lang === 'ja' && document.querySelectorAll('#tray-list .tray-row').length === 1`, 150)) return problems.push('tray caption: the tray did not come back in Japanese');
+    const more = [1, 2, 3, 4].map((n) => make('more ' + n + '.mp4', 2));
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: more });
+    await js("document.getElementById('add').click()");
+    if (!await until("document.querySelectorAll('#tray-list .tray-row:not(.pending)').length === 5", 150)) return problems.push('tray caption: five clips did not reach the tray');
+    // The note a folder leaves under the tray is the longest caption: five clips from a folder with a long name.
+    const folder = path.join(dir, 'ながいなまえのフォルダー'.repeat(3));
+    fs.mkdirSync(folder);
+    for (let n = 1; n <= 5; n++) make(path.join('ながいなまえのフォルダー'.repeat(3), 'clip' + n + '.mp4'), 1);
+    await js(`document.querySelector('#tray-list').dataset.keep = '1'`);
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    await js("document.getElementById('add-folder').click()");
+    if (!await until("document.querySelectorAll('#tray-list .tray-row:not(.pending)').length >= 10 && document.getElementById('tray-hint').textContent.includes('5')", 150)) return problems.push('tray caption: the folder note did not appear: ' + await js(`document.getElementById('tray-hint').textContent`));
+    for (const [w, h] of [[900, 640], [900, 700], [1100, 800]]) {
+      win.setContentSize(w, h);
+      await wait(400);
+      const fit = await js(`(() => {
+        const h = document.getElementById('tray-hint'); const sec = document.getElementById('tray').getBoundingClientRect();
+        const r = h.getBoundingClientRect();
+        return { text: h.textContent, scrollW: h.scrollWidth, clientW: h.clientWidth, inside: r.left >= sec.left - 1 && r.right <= sec.right + 1 && r.bottom <= sec.bottom + 1 };
+      })()`);
+      if (!fit.text || fit.scrollW > fit.clientW + 1 || !fit.inside) problems.push(`tray caption: in Japanese with five clips from a folder at ${w}x${h} the caption does not fit: ` + JSON.stringify(fit));
+    }
   } finally {
     dialog.showOpenDialog = realOpen;
     dialog.showSaveDialog = realSave;
     tidy(dir);
+    // Back to the window the next checks expect: English, and the size it began at.
+    try { await js(`window.localStorage.clear()`); win.setContentSize(...size0); await win.loadFile(path.join(RENDERER, 'index.html')); await wait(700); } catch { /* the page is between loads */ }
   }
 }
 

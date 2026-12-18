@@ -1952,6 +1952,7 @@ function keepForSwitch() {
     format: project.format,
     pan: { x: project.pan.x, y: project.pan.y },
     selected,
+    playhead,
     tab: sideTab,
     done: lastDone ? { path: lastDone.path, size: lastDone.size || null, length: lastDone.length, bytes: lastDone.bytes } : null,
   });
@@ -1996,6 +1997,7 @@ async function bringBack() {
     if (SIDE_TABS.some(([v]) => v === carry.tab)) { sideTab = carry.tab; sideTabs.set(sideTab); }
     const at = onTimeline.findIndex((x) => x.was === carry.selected);
     selected = at >= 0 ? at : (onTimeline.length ? 0 : -1);
+    playhead = Math.max(0, num(carry.playhead, 0));   // afterChange puts it back on the clip it was in, held to the end
     showEditor(true);
     afterChange();
     drawTray();
@@ -2007,6 +2009,16 @@ async function bringBack() {
     /* nothing to put back; the start screen is there */
   } finally {
     bringingBack = false;
+    el('restoring').hidden = true;
+    if (el('editor').hidden) el('start').hidden = false;   // nothing came back: the start screen
+  }
+}
+// Something was kept: say so now, not the empty start screen for the seconds the files take to measure.
+{
+  const kept = carried.get('carry');
+  if (kept && ((Array.isArray(kept.clips) && kept.clips.length) || (Array.isArray(kept.tray) && kept.tray.length))) {
+    el('start').hidden = true;
+    el('restoring').hidden = false;
   }
 }
 bringBack();
