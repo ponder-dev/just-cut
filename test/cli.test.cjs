@@ -19,11 +19,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = path.join(__dirname, '..', 'src', 'cli.cjs');
-const binaries = require('../src/binaries.cjs');
-const VENDOR = [path.join(__dirname, '..', 'vendor', 'ffmpeg')];
+const binaries = require('../src/kit/binaries.cjs');
+const LOOKUP = { root: path.join(__dirname, '..'), allowPath: true };
 
 let FFMPEG = null;
-try { FFMPEG = binaries.resolve('ffmpeg', VENDOR); } catch (err) { FFMPEG = null; }
+try { FFMPEG = binaries.binary('ffmpeg', LOOKUP); } catch (err) { FFMPEG = null; }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-cli-'));
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

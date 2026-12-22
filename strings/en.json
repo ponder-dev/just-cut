@@ -171,7 +171,7 @@
   },
   "An export is already running": {
     "where": [
-      "src/main.cjs:411"
+      "src/main.cjs:412"
     ],
     "context": [
       "if (running) return { ok: false, error: words.t('An export is already running') };"
@@ -429,7 +429,7 @@
   },
   "ffmpeg stopped": {
     "where": [
-      "src/main.cjs:304"
+      "src/main.cjs:305"
     ],
     "context": [
       "const last = causes.length ? causes[causes.length - 1].replace(/\\.$/, '') : words.t('ffmpeg stopped');"
@@ -445,7 +445,7 @@
   },
   "Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.": {
     "where": [
-      "src/main.cjs:305"
+      "src/main.cjs:306"
     ],
     "context": [
       "return words.t('Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.', {"
@@ -453,7 +453,7 @@
   },
   "Just Cut is not allowed to save in {folder}. Choose another place to save it.": {
     "where": [
-      "src/main.cjs:437"
+      "src/main.cjs:438"
     ],
     "context": [
       "throw new Error(words.t('Just Cut is not allowed to save in {folder}. Choose another place to save it.', { folder: dir }));"
@@ -853,7 +853,7 @@
   },
   "That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.": {
     "where": [
-      "src/main.cjs:424"
+      "src/main.cjs:425"
     ],
     "context": [
       "throw new Error(words.t('That is one of your own clips. Just Cut never writes over the footage it is reading, so pick another name.'));"
@@ -917,7 +917,7 @@
   },
   "The folder {folder} is not there any more, so {name} could not be saved. Choose another place to save it.": {
     "where": [
-      "src/main.cjs:434"
+      "src/main.cjs:435"
     ],
     "context": [
       "throw new Error(words.t('The folder {folder} is not there any more, so {name} could not be saved. Choose another place to save it.', { folder: dir, name: path.basename(String(out)) }));"
@@ -941,7 +941,7 @@
   },
   "There is already a file with that name, and Just Cut never writes over one. Pick another name.": {
     "where": [
-      "src/main.cjs:427"
+      "src/main.cjs:428"
     ],
     "context": [
       "throw new Error(words.t('There is already a file with that name, and Just Cut never writes over one. Pick another name.'));"
@@ -958,7 +958,7 @@
   "There is nothing on the timeline yet": {
     "where": [
       "src/engine.cjs:152",
-      "src/main.cjs:414"
+      "src/main.cjs:415"
     ],
     "context": [
       "if (!clips.length) throw new Error(say().t('There is nothing on the timeline yet'));",
@@ -999,10 +999,10 @@
   },
   "This copy of Just Cut is missing its {name}. Download Just Cut again from ponderdev.com.": {
     "where": [
-      "src/binaries.cjs:71"
+      "src/main.cjs:85"
     ],
     "context": [
-      "? plan.words().t('This copy of Just Cut is missing its {name}. Download Just Cut again from ponderdev.com.', { name })"
+      "? (n) => plan.words().t('This copy of Just Cut is missing its {name}. Download Just Cut again from ponderdev.com.', { name: n })"
     ]
   },
   "Those could not be read. {reason}": {

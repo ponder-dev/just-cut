@@ -19,13 +19,13 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = path.join(__dirname, '..', 'src', 'cli.cjs');
-const binaries = require('../src/binaries.cjs');
-const VENDOR = [path.join(__dirname, '..', 'vendor', 'ffmpeg')];
+const binaries = require('../src/kit/binaries.cjs');
+const LOOKUP = { root: path.join(__dirname, '..'), allowPath: true };
 let FFMPEG;
 let FFPROBE;
 try {
-  FFMPEG = binaries.resolve('ffmpeg', VENDOR);
-  FFPROBE = binaries.resolve('ffprobe', VENDOR);
+  FFMPEG = binaries.binary('ffmpeg', LOOKUP);
+  FFPROBE = binaries.binary('ffprobe', LOOKUP);
 } catch (e) { FFMPEG = null; }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-contract-'));

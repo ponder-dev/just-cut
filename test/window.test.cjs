@@ -282,7 +282,7 @@ async function checkFolderSecurity() {
 async function checkFolderDrop(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('folder drop'); console.log('folder drop: skipped, no ffmpeg to make clips with');
     return;
@@ -382,7 +382,7 @@ async function checkOpenFolder(win) {
 async function checkUndo(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('undo'); console.log('undo: skipped, no ffmpeg to make a clip with');
     return;
@@ -553,7 +553,7 @@ async function checkFit(win, state) {
 async function checkStatesAndVeil(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('states'); console.log('states: skipped, no ffmpeg to make a clip with');
     return;
@@ -725,7 +725,7 @@ async function checkStatesAndVeil(win) {
 async function checkCancel(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('cancel'); console.log('cancel: skipped, no ffmpeg to make a clip with');
     return;
@@ -799,7 +799,7 @@ async function checkCancel(win) {
 async function checkYourTurn(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('turn'); console.log('turn: skipped, no ffmpeg to make a clip with');
     return;
@@ -917,7 +917,7 @@ async function checkYourTurn(win) {
 async function checkWorkSurvivesSwitch(win) {
   let ffmpeg;
   try {
-    ffmpeg = require('../src/binaries.cjs').resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   } catch (e) {
     skipped.add('work across a language switch'); console.log('work across a language switch: skipped, no ffmpeg to make a clip with');
     return;

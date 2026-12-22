@@ -20,15 +20,13 @@ const path = require('node:path');
 
 const plan = require('./plan.js');
 const engine = require('./engine.cjs');
-const binaries = require('./binaries.cjs');
+const binaries = require('./kit/binaries.cjs');
 const { scan } = require('./kit/scan.cjs');
 
-// Inside a packaged app the extras sit in the app's resources folder (as
-// extraResources put them), not in vendor/. Run that way, by the tool belt or
-// anyone, process.resourcesPath says where; under plain node it is undefined
-// and only vendor/ is looked in.
-const packaged = (name) => (process.resourcesPath ? [path.join(process.resourcesPath, name)] : []);
-const VENDOR = [...packaged('ffmpeg'), path.join(__dirname, '..', 'vendor', 'ffmpeg')];
+// Where ffmpeg is, the family's order: the Tool Belt's shared copy, the one a
+// packaged app carries, vendor/ in a checkout, and then, for the command line
+// only, the PATH.
+const LOOKUP = { root: path.join(__dirname, '..'), allowPath: true };
 const PKG = require('../package.json');
 const VERSION = PKG.version;
 
@@ -865,8 +863,8 @@ async function main(argv) {
   let ffprobe;
   let ffmpeg;
   try {
-    ffprobe = binaries.resolve('ffprobe', VENDOR);
-    ffmpeg = binaries.resolve('ffmpeg', VENDOR);
+    ffprobe = binaries.binary('ffprobe', LOOKUP);
+    ffmpeg = binaries.binary('ffmpeg', LOOKUP);
   } catch (err) {
     throw failed(err.message, 'no-ffmpeg');
   }

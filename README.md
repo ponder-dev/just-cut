@@ -236,7 +236,7 @@ assistant or Just Tool Belt can drive it without guessing:
 `justcut --help` on the copy you actually have is the list that counts.
 
 Unlike the desktop app, the CLI does not have to carry its own encoder:
-`src/binaries.cjs` uses a bundled binary if one is beside it and otherwise
+`src/kit/binaries.cjs` uses a bundled binary if one is beside it and otherwise
 whatever `ffmpeg` and `ffprobe` are on your PATH, which on Linux is one package
 away (`pacman -S ffmpeg`, `apt install ffmpeg`). The app is the opposite and
 bundles its own, because someone downloading a finished app should not then be

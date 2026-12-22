@@ -29,7 +29,8 @@ const { Readable } = require('node:stream');
 
 const engine = require('./engine.cjs');
 const plan = require('./plan.js');
-const binaries = require('./binaries.cjs');
+// ffmpeg and ffprobe: the family's one lookup (kit-sync writes it).
+const binaries = require('./kit/binaries.cjs');
 // The family's folder intake, one copy for every tool (kit-sync writes it).
 const { scan } = require('./kit/scan.cjs');
 // The frame: a dark title bar of the app's own on Windows and Linux, the traffic lights on a Mac.
@@ -72,18 +73,18 @@ let beltTurn = null;
 
 /* --- the bundled binaries --------------------------------------------- */
 
-function vendorDir() {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'ffmpeg')
-    : path.join(__dirname, '..', 'vendor', 'ffmpeg');
-}
-
 // The app must never fall back to a system ffmpeg: someone who downloaded a
 // finished app should not discover it needs a video encoder installing. The
 // command line is the opposite and does fall back, which is why the two share
-// a resolver with a flag rather than each having their own.
+// a lookup with a flag rather than each having their own.
 function binary(name) {
-  return binaries.resolve(name, [vendorDir()], false);
+  // Packaged, a person sees this, and has no npm to run: the copy they have is
+  // broken and a fresh download is the fix. From a checkout it is a developer
+  // who has not fetched the binaries yet, and the lookup says that itself.
+  const missing = __dirname.includes('app.asar')
+    ? (n) => plan.words().t('This copy of Just Cut is missing its {name}. Download Just Cut again from ponderdev.com.', { name: n })
+    : undefined;
+  return binaries.binary(name, { root: path.join(__dirname, '..'), allowPath: false, missing });
 }
 
 /* --- serving the clips to the page ------------------------------------ */
