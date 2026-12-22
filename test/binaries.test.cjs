@@ -42,7 +42,7 @@ function desktop() {
 test('the app takes the shared ffmpeg first', (t) => {
   const shared = path.join(dir, 'shared');
   fs.mkdirSync(shared);
-  fs.writeFileSync(path.join(shared, 'ffmpeg' + EXE), '');
+  fs.writeFileSync(path.join(shared, 'ffmpeg' + EXE), '', { mode: 0o755 });
   process.env.JUST_SHARED_FFMPEG = shared;
   t.after(() => { delete process.env.JUST_SHARED_FFMPEG; });
   assert.equal(desktop().binary('ffmpeg'), path.join(shared, 'ffmpeg' + EXE));
