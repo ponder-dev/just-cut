@@ -1022,9 +1022,12 @@ async function checkWorkSurvivesSwitch(win) {
 
     // The tray with five clips, in Japanese, at the window's smallest size: its caption must
     // fit its box (wrapping is fine, running out of it is not).
+    // Where the computer has no Japanese font (a bare Linux runner) the kit greys
+    // Japanese out of the menu, so the longest other language, German, stands in.
     await js(`document.getElementById('language').click()`);
-    await js(`document.querySelector('.k-menu [data-value="ja"]').click()`);
-    if (!await until(`document.documentElement.lang === 'ja' && document.querySelectorAll('#tray-list .tray-row').length === 1`, 150)) return problems.push('tray caption: the tray did not come back in Japanese');
+    const trayLang = await js(`document.querySelector('.k-menu [data-value="ja"]').getAttribute('aria-disabled') === 'true' ? 'de' : 'ja'`);
+    await js(`document.querySelector('.k-menu [data-value="${trayLang}"]').click()`);
+    if (!await until(`document.documentElement.lang === '${trayLang}' && document.querySelectorAll('#tray-list .tray-row').length === 1`, 150)) return problems.push(`tray caption: the tray did not come back in ${trayLang === 'ja' ? 'Japanese' : 'German'}`);
     const more = [1, 2, 3, 4].map((n) => make('more ' + n + '.mp4', 2));
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: more });
     await js("document.getElementById('add').click()");
