@@ -1,7 +1,7 @@
 node_modules/
 dist/
 # ffmpeg and ffprobe are large and are not ours to redistribute through our
-# own git history. scripts/fetch-ffmpeg.mjs pulls them, the build packs them.
+# own git history. scripts/kit/fetch-ffmpeg.mjs pulls them, the build packs them.
 vendor/
 # Generated from THIRD-PARTY-NOTICES.md + licenses/*.txt by make-licenses.mjs.
 # Committed on purpose so the packaged app always carries it, but regenerated

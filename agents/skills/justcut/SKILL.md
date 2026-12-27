@@ -81,6 +81,7 @@ stdout is just the output path, so it pipes into the next tool.
 Exit codes: 0 done; 2 a usage problem and nothing was started (a bad flag, a
 missing clip, a trim that doesn't fit the clip, an output name it won't use);
 1 it failed (not a video, no ffmpeg, an encode error) and left nothing behind;
+3 written, but a video in a folder could not be read and was left out;
 129, 130 or 143 stopped by a signal, with the part file deleted. On a 2, read
 the message, fix the command and run it again; don't retry a 1 unchanged.
 

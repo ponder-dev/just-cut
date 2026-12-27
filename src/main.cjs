@@ -14,7 +14,7 @@
  * "How it works"), each from its own handler that takes no arguments.
  */
 
-const { app, BrowserWindow, screen, ipcMain, dialog, shell, protocol, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 
 const path = require('node:path');
 
@@ -24,17 +24,17 @@ const APP_VERSION = (() => {
   try { return require(path.join(__dirname, '..', 'package.json')).version; } catch (e) { return app.getVersion(); }
 })();
 const fs = require('node:fs');
-const fsp = require('node:fs/promises');
-const { Readable } = require('node:stream');
 
 const engine = require('./engine.cjs');
 const plan = require('./plan.js');
 // ffmpeg and ffprobe: the family's one lookup (kit-sync writes it).
 const binaries = require('./kit/binaries.cjs');
 // The family's folder intake, one copy for every tool (kit-sync writes it).
-const { scan } = require('./kit/scan.cjs');
+const { scan, VIDEO } = require('./kit/scan.cjs');
 // The frame: a dark title bar of the app's own on Windows and Linux, the traffic lights on a Mac.
-const { frame, dress } = require('./kit/window.cjs');
+const { frame, dress, fitToScreen, openLicences } = require('./kit/window.cjs');
+// The one scheme the page may read the clips through, and the wall around it.
+const { chosenFiles } = require('./kit/chosen.cjs');
 
 // The window's language on this side too, so a picker, the licences window's
 // title and every message sent to the window say the same language as the
@@ -59,7 +59,6 @@ plan.useWords(words);
 family({ ipcMain, shell });
 
 let win = null;
-let licenceWindow = null;
 let running = null;
 // Set when someone quits mid-export, so the quit waits for ffmpeg to stop and
 // its part file to be deleted instead of leaving both behind.
@@ -89,129 +88,18 @@ function binary(name) {
 
 /* --- serving the clips to the page ------------------------------------ */
 
-/*
- * A timeline has to show the footage, and the page is loaded from disk, so
- * something has to bridge the two. The tempting shortcut is webSecurity:
- * false, which lets any page read any file and is not a shortcut, it is
- * turning the wall off. Instead there is one scheme, and it serves exactly
- * the files the person using the app picked in the file dialog.
- *
- * The allowlist is the whole point. A protocol handler that will stream any
- * absolute path is a file read primitive dressed up as a convenience, so this
- * one resolves symlinks at both ends and refuses anything it was not handed.
- */
 const MEDIA_SCHEME = 'justcut-media';
-const allowed = new Set();
-
-// Registered before the app is ready, which is the only time this can happen.
-// standard so relative URLs and origins behave, secure so the page is not
-// downgraded to mixed content, supportFetchAPI and stream so a <video> can
-// ask for byte ranges and seek.
-protocol.registerSchemesAsPrivileged([{
+// Made here, as main loads: a scheme can only be registered before the app is ready.
+const { allowMedia, requireAllowed, mediaUrl, serveMedia } = chosenFiles({
   scheme: MEDIA_SCHEME,
-  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-}]);
-
-const MEDIA_TYPES = {
-  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime',
-  '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
-  '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
-};
-
-/** Add picked files to the set the media scheme will serve. */
-function allowMedia(paths) {
-  for (const p of paths) {
-    try {
-      allowed.add(fs.realpathSync(path.resolve(p)));
-    } catch (err) {
-      // A file that cannot be resolved cannot be served either, so there is
-      // nothing to record and nothing to report: the probe will say why.
-    }
-  }
-  return paths;
-}
-
-/** Throws unless every path came out of the file dialog. */
-function requireAllowed(paths) {
-  for (const p of paths) {
-    let real;
-    try {
-      real = fs.realpathSync(path.resolve(p));
-    } catch (err) {
-      throw new Error(words.t('Cannot read {name}', { name: path.basename(String(p)) }));
-    }
-    if (!allowed.has(real)) throw new Error(words.t('That file was not one you chose, so it will not be opened'));
-  }
-}
-
-function mediaUrl(file) {
-  // Kept in the query rather than the path because a standard scheme
-  // normalises its path, and a Windows path or one containing ".." must
-  // survive the round trip byte for byte.
-  return `${MEDIA_SCHEME}://clip/?p=${encodeURIComponent(file)}`;
-}
-
-/**
- * Answers the media scheme, with byte ranges, so the timeline can scrub.
- * Called once the app is ready. Exported so the window test registers the
- * same handler the app uses rather than a stand-in written to pass.
- */
-function serveMedia() {
-  // Nothing in this app wants a camera, a microphone, a notification or a
-  // location, so no request for one can be genuine. The one it does make is a
-  // clipboard write, when Copy skill is pressed.
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, done) => done(perm === 'clipboard-sanitized-write'));
-
-  protocol.handle(MEDIA_SCHEME, async (request) => {
-    const asked = new URL(request.url).searchParams.get('p');
-    if (!asked) return new Response('No file asked for', { status: 400 });
-
-    let file;
-    try {
-      file = fs.realpathSync(path.resolve(asked));
-    } catch (err) {
-      return new Response('Not found', { status: 404 });
-    }
-    if (!allowed.has(file)) return new Response('Not yours to read', { status: 403 });
-
-    const stat = await fsp.stat(file);
-    const type = MEDIA_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-
-    // Chromium asks for ranges as soon as anyone drags the playhead, and a
-    // handler that answers 200 with the whole file every time makes scrubbing
-    // a long clip feel broken.
-    let start = 0;
-    let end = stat.size - 1;
-    let status = 200;
-    const range = /^bytes=(\d*)-(\d*)$/.exec(String(request.headers.get('range') || '').trim());
-    if (range && (range[1] || range[2])) {
-      if (range[1]) {
-        start = Number(range[1]);
-        if (range[2]) end = Math.min(end, Number(range[2]));
-      } else {
-        start = Math.max(0, stat.size - Number(range[2]));
-      }
-      if (start > end || start >= stat.size) {
-        return new Response('Range not satisfiable', {
-          status: 416,
-          headers: { 'Content-Range': `bytes */${stat.size}` },
-        });
-      }
-      status = 206;
-    }
-
-    const headers = {
-      'Content-Type': type,
-      'Content-Length': String(end - start + 1),
-      'Accept-Ranges': 'bytes',
-      // Local files only, so there is nowhere for this to be cached to.
-      'Cache-Control': 'no-store',
-    };
-    if (status === 206) headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
-
-    return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), { status, headers });
-  });
-}
+  types: {
+    '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime',
+    '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
+    '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  },
+  words,
+  clipboard: true, // only Copy skill's clipboard write
+});
 
 
 /*
@@ -230,7 +118,8 @@ function emptyGather() {
 async function gatherChosen(chosen) {
   const named = chosen.filter((p) => typeof p === 'string' && p);
   const { files, folders } = await scan(named, {
-    extensions: VIDEO_EXTENSIONS.map((e) => '.' + e),
+    extensions: VIDEO,
+    ours: /-edit( \d+)?$/i,   // an earlier export is not a clip of the next one
     anyNamed: true,
   });
   const keep = [];
@@ -254,8 +143,8 @@ async function gatherChosen(chosen) {
 
 /* --- wiring ------------------------------------------------------------ */
 
-// Kept in plan.js so the command line's --describe states the same list.
-const VIDEO_EXTENSIONS = plan.VIDEO_EXTENSIONS;
+// The picker's list, without the dots: the one a folder is searched for.
+const VIDEO_EXTENSIONS = VIDEO.map((e) => e.slice(1));
 
 // The window options live out here so the window test can build its window
 // from the same object the app does. A test that writes its own options is
@@ -277,36 +166,6 @@ const WINDOW_OPTIONS = {
     additionalArguments: ['--app-version=' + APP_VERSION],
   },
 };
-
-// A laptop at 1366x768 has about 728 pixels of height left for a window once
-// the taskbar (or the menu bar and Dock) is taken off, and a window opened
-// taller than that put the bottom of the screen, the main button included,
-// out of reach under the taskbar. So the window, and its minimum, are fitted
-// to the work area of the screen it opens on.
-function fitToScreen(opts) {
-  const area = screen.getPrimaryDisplay().workAreaSize;
-  const fit = { ...opts };
-  for (const [key, side] of [['width', 'width'], ['height', 'height'], ['minWidth', 'width'], ['minHeight', 'height']]) {
-    if (typeof fit[key] === 'number') fit[key] = Math.min(fit[key], area[side]);
-  }
-  return fit;
-}
-
-// A failure is one sentence a person can act on. ffmpeg's own output (lines
-// like "[out#0/mp4 @ 0x...] Error opening output") is kept to its last line
-// that says what went wrong, after the name of the file that was not made.
-// ffmpeg ends every failure with "Conversion failed!", which is no cause, so
-// that line is skipped in favour of the one before it.
-function plainExportError(err, out) {
-  const text = String((err && err.message) || err || '');
-  if (!/\[[a-z]+#|@ 0x|Conversion failed|\n/.test(text)) return text;
-  const lines = text.split('\n').map((l) => l.replace(/^\[[^\]]*\]\s*/, '').trim()).filter(Boolean);
-  const causes = lines.filter((l) => !/^conversion failed!?$/i.test(l));
-  const last = causes.length ? causes[causes.length - 1].replace(/\.$/, '') : words.t('ffmpeg stopped');
-  return words.t('Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.', {
-    name: path.basename(String(out)), reason: last.charAt(0).toLowerCase() + last.slice(1),
-  });
-}
 
 /*
  * Exported so test/window.test.cjs can register the same handlers against its
@@ -397,15 +256,18 @@ function registerHandlers({ argv = process.argv } = {}) {
     return { clips };
   });
 
-  ipcMain.handle('choose-output', async (_e, defaultName) => {
+  ipcMain.handle('choose-output', async (_e, defaultName, firstClip) => {
     // In a flow the result goes into the flow's folder, under a free name, with no dialog.
     const inTheFlow = beltTurn && beltTurn.outputFor(defaultName || 'edit.mp4');
     if (inTheFlow) return inTheFlow;
     const r = await dialog.showSaveDialog(win, {
-      defaultPath: defaultName || 'edit.mp4',
+      // The command line's own default: beside the first clip, on a free name.
+      defaultPath: firstClip ? plan.outputPath(firstClip, null, '.mp4', fs.existsSync, [firstClip]) : defaultName || 'edit.mp4',
       filters: [{ name: words.t('MP4 video'), extensions: ['mp4'] }],
     });
-    return r.canceled || !r.filePath ? null : r.filePath;
+    if (r.canceled || !r.filePath) return null;
+    // It is MP4 inside, so the name says so (the command line refuses any other).
+    return path.extname(r.filePath).toLowerCase() === '.mp4' ? r.filePath : `${r.filePath}.mp4`;
   });
 
   ipcMain.handle('export', async (_e, { project, out }) => {
@@ -448,10 +310,15 @@ function registerHandlers({ argv = process.argv } = {}) {
       // Its size, so the window can point to Just Fits when it is too big to send.
       let bytes = 0;
       try { bytes = fs.statSync(out).size; } catch { /* said without a size */ }
-      return { ok: true, path: out, bytes };
+      // The notes the command line gives: what will not read as expected, and
+      // which private details of the clips went into the file.
+      const notes = plan.validate(project, measurements).filter((p) => p.level === 'warning').map((p) => p.message);
+      const kept = plan.keptNote(await engine.kept(binary('ffprobe'), out));
+      if (kept) notes.push(kept);
+      return { ok: true, path: out, bytes, notes };
     } catch (err) {
       if (err && err.cancelled) return { ok: false, cancelled: true, error: words.t('Cancelled') };
-      return { ok: false, error: plainExportError(err, out) };
+      return { ok: false, error: engine.plainExportError(err, out) };
     } finally {
       running = null;
       if (quitAfterExport) app.quit();
@@ -477,22 +344,7 @@ function registerHandlers({ argv = process.argv } = {}) {
   // skill. One fixed file inside the app; the page names no path.
   ipcMain.handle('skill-text', () => fs.readFileSync(path.join(__dirname, '..', 'agents', 'skills', 'justcut', 'SKILL.md'), 'utf8'));
 
-  // The GPL wants its notices readable by whoever has the app, not just by
-  // whoever finds the repo, so they open in a local window of their own. Also
-  // a local file, also no network.
-  ipcMain.handle('open-licences', () => {
-    if (licenceWindow && !licenceWindow.isDestroyed()) return licenceWindow.focus();
-    licenceWindow = new BrowserWindow({
-      width: 720,
-      height: 680,
-      title: words.t('Licences and credits'),
-      ...frame(),
-      webPreferences: { contextIsolation: true, nodeIntegration: false },
-    });
-    dress(licenceWindow);
-    licenceWindow.setMenuBarVisibility(false);
-    licenceWindow.loadFile(path.join(__dirname, 'renderer', 'licenses.html'));
-  });
+  ipcMain.handle('open-licences', () => openLicences(path.join(__dirname, 'renderer', 'licenses.html'), words.t('Licences and credits')));
 }
 
 /* Undo and redo keys. Electron's default menu owns Cmd+Z on the Mac and
@@ -554,6 +406,6 @@ if (process.env.JUST_TEST_NO_WINDOW !== '1') {
 
 module.exports = {
   registerHandlers, serveMedia, allowMedia, gatherChosen, binary, mediaUrl,
-  historyKey, wireHistoryKeys, plainExportError, WINDOW_OPTIONS, MEDIA_SCHEME,
+  historyKey, wireHistoryKeys, plainExportError: engine.plainExportError, WINDOW_OPTIONS, MEDIA_SCHEME,
   turn: () => beltTurn,
 };

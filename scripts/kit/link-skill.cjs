@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+/* PonderDev kit 1.9.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 // Links this tool's agent skill into the folders AI assistants read skills
 // from, when the command line is installed globally with npm, so the skill
@@ -11,7 +11,8 @@
 //     when that folder exists.
 //   - The shared folder most other assistants read (Codex, Gemini CLI,
 //     Copilot, Cursor, OpenCode, Amp, Goose): ~/.agents/skills/<tool>, when
-//     ~/.agents exists or one of those assistants is set up here.
+//     ~/.agents exists or one of those assistants is set up here. If only the
+//     assistant is there, ~/.agents/skills is made for the link.
 //
 // npm runs this as the package's postinstall. It does nothing unless the
 // install is global (npm install -g), never in a project's node_modules or a
@@ -45,11 +46,11 @@ function places(home) {
 function main() {
   if (process.env.npm_config_global !== 'true') return;
 
-  const pkg = require('../package.json');
+  const pkg = require('../../package.json');
   const id = Object.keys(pkg.bin || {})[0];
   if (!id) return;
 
-  const source = path.resolve(__dirname, '..', 'agents', 'skills', id);
+  const source = path.resolve(__dirname, '..', '..', 'agents', 'skills', id);
   if (!fs.existsSync(path.join(source, 'SKILL.md'))) return;
 
   for (const skills of places(os.homedir())) {

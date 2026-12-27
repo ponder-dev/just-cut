@@ -21,7 +21,8 @@ const path = require('node:path');
 const plan = require('./plan.js');
 const engine = require('./engine.cjs');
 const binaries = require('./kit/binaries.cjs');
-const { scan } = require('./kit/scan.cjs');
+const { scan, VIDEO } = require('./kit/scan.cjs');
+const { oneOf, switchOn, samePath } = require('./kit/options.cjs');
 
 // Where ffmpeg is, the family's order: the Tool Belt's shared copy, the one a
 // packaged app carries, vendor/ in a checkout, and then, for the command line
@@ -29,11 +30,6 @@ const { scan } = require('./kit/scan.cjs');
 const LOOKUP = { root: path.join(__dirname, '..'), allowPath: true };
 const PKG = require('../package.json');
 const VERSION = PKG.version;
-
-// mac and windows treat two names differing only by case as the same file, so
-// the overwrite guard has to as well or it will wave through clip.MP4 as a
-// place to write over clip.mp4.
-const CASE_BLIND = process.platform === 'darwin' || process.platform === 'win32';
 
 /*
  * A refusal before anything started: a bad flag, a bad job file, a missing
@@ -115,12 +111,6 @@ function parsePan(text) {
   return { x, y };
 }
 
-function oneOf(what, value, allowed) {
-  const found = allowed.find((a) => a.toLowerCase() === String(value).toLowerCase());
-  if (!found) throw new UsageError(`${what} ${value}: pick one of ${allowed.join(', ')}.`);
-  return found;
-}
-
 function parseArgs(argv) {
   const parsed = {
     inputs: [], settings: {}, output: null, job: null, json: false, progress: false,
@@ -162,11 +152,13 @@ function parseArgs(argv) {
       // After this, everything is a clip, so a file whose name starts with a
       // dash can still be cut.
       case '--': positional = true; break;
-      case '--dry-run': parsed.dryRun = true; break;
-      case '--quiet': parsed.quiet = true; break;
-      case '--json': parsed.json = true; break;
-      case '--progress': parsed.progress = true; break;
-      case '--lossless': parsed.lossless = true; break;
+      case '--dry-run': parsed.dryRun = switchOn(flag, inline, UsageError); break;
+      case '--quiet': parsed.quiet = switchOn(flag, inline, UsageError); break;
+      case '--json': parsed.json = switchOn(flag, inline, UsageError); break;
+      case '--progress': parsed.progress = switchOn(flag, inline, UsageError); break;
+      case '--lossless': parsed.lossless = switchOn(flag, inline, UsageError); break;
+      // Answered in main(); only "=false" (or a word that is neither) gets here.
+      case '-h': case '--help': case '--version': case '-V': case '--describe': switchOn(flag, inline, UsageError); break;
       case '--job': parsed.job = value(); break;
       case '-o': case '--output': {
         const out = value();
@@ -179,7 +171,7 @@ function parseArgs(argv) {
         parsed.output = out;
         break;
       }
-      case '--format': parsed.settings.format = oneOf('--format', value(), FORMATS); break;
+      case '--format': parsed.settings.format = oneOf('--format', value(), FORMATS, UsageError); break;
       case '--pan': parsed.settings.pan = parsePan(value()); break;
 
       case '--trim': {
@@ -195,7 +187,7 @@ function parseArgs(argv) {
         break;
       }
       case '--transition': {
-        const name = oneOf('--transition', value(), TRANSITIONS);
+        const name = oneOf('--transition', value(), TRANSITIONS, UsageError);
         // Before any clip it is the join for the whole edit; after one it is
         // that clip's own join, which is how a single fade gets set.
         if (clip) clip.transition = name;
@@ -228,10 +220,60 @@ function readJson(where) {
   }
 }
 
+/*
+ * A job file's values are read the way the options of the same names read
+ * theirs: a choice in any case, a number or a time also when written as text.
+ */
+function choice(what, value, allowed) {
+  if (typeof value !== 'string') {
+    throw new UsageError(`${what} ${JSON.stringify(value)}: pick one of ${allowed.join(', ')}.`);
+  }
+  return oneOf(what, value, allowed, UsageError);
+}
+
+function numberOf(value) {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+// "x,y" as --pan writes it, or an object; a side left out is the middle.
+function jobPan(pan) {
+  const wrong = () => new UsageError('--job: "pan" takes two numbers from 0 to 1, like {"x": 0.5, "y": 0.5}.');
+  if (typeof pan === 'string') {
+    try { return parsePan(pan); } catch { throw wrong(); }
+  }
+  if (typeof pan !== 'object' || Array.isArray(pan)) throw wrong();
+  const side = (value) => {
+    if (value === undefined || value === null) return 0.5;
+    const n = numberOf(value);
+    if (n === null || n < 0 || n > 1) throw wrong();
+    return n;
+  };
+  return { x: side(pan.x), y: side(pan.y) };
+}
+
+/*
+ * The keys a job file may carry: its own, what the window holds on a clip and
+ * what --dry-run prints for one. Any other is said, and the job still runs.
+ */
+const KEYS = {
+  job: ['clips', 'format', 'pan'],
+  clip: ['src', 'in', 'out', 'speed', 'transition', 'transitionDuration',
+    'name', 'duration', 'w', 'h', 'fps', 'hasAudio', 'start', 'length'],
+  pan: ['x', 'y'],
+};
+
+function unknownKeys(where, object, kind) {
+  if (!object || typeof object !== 'object' || Array.isArray(object)) return [];
+  return Object.keys(object).filter((k) => !KEYS[kind].includes(k))
+    .map((k) => `${where}: unknown key ${JSON.stringify(k)}, ignored.`);
+}
+
 function buildProject(parsed) {
   const base = JSON.parse(JSON.stringify(plan.DEFAULT_PROJECT));
   const fallbackTransition = plan.DEFAULT_TRANSITION;
   let project;
+  const unknown = [];
 
   if (parsed.job !== null) {
     if (parsed.inputs.length) {
@@ -241,6 +283,7 @@ function buildProject(parsed) {
     if (!read || typeof read !== 'object' || Array.isArray(read)) {
       throw new UsageError('--job: the project is an object with a "clips" list, like {"clips": ["a.mp4"]}.');
     }
+    unknown.push(...unknownKeys('--job', read, 'job'), ...unknownKeys('--job: "pan"', read.pan, 'pan'));
     project = { ...base, ...read };
     if (project.clips !== undefined && !Array.isArray(project.clips)) {
       throw new UsageError('--job: "clips" has to be a list.');
@@ -256,22 +299,34 @@ function buildProject(parsed) {
       // ffmpeg's graph builder and come out as a JavaScript error.
       const number = (field, fallback) => {
         if (c[field] === undefined || c[field] === null) return fallback;
-        const n = typeof c[field] === 'string' && c[field].trim() !== '' ? Number(c[field]) : c[field];
-        if (typeof n !== 'number' || !Number.isFinite(n)) {
+        const n = numberOf(c[field]);
+        if (n === null) {
           throw new UsageError(`${where}: "${field}" has to be a number${field === 'speed' ? '' : ' of seconds'}.`);
         }
         return n;
       };
+      // "in" and "out" are --trim's two sides, so text is read as --trim reads it.
+      const time = (field, fallback) => {
+        if (typeof c[field] !== 'string') return number(field, fallback);
+        try { return parseTime(c[field]); } catch {
+          throw new UsageError(`${where}: "${field}" has to be a number of seconds, or a time like 1:23.`);
+        }
+      };
+      const fade = number('transitionDuration', undefined);
+      if (fade < 0) throw new UsageError(`${where}: "transitionDuration" has to be a number of seconds, 0 or more.`);
       const speed = number('speed', 1);
       if (speed < plan.SPEED_MIN || speed > plan.SPEED_MAX) {
         throw new UsageError(`${where}: "speed" has to be between ${plan.SPEED_MIN} and ${plan.SPEED_MAX}.`);
       }
+      unknown.push(...unknownKeys(where, c, 'clip'));
       return {
         ...c,
-        in: number('in', 0),
-        out: number('out', null),
+        in: time('in', 0),
+        out: time('out', null),
         speed,
-        transition: c.transition ? oneOf(`${where}: "transition"`, c.transition, TRANSITIONS) : fallbackTransition,
+        ...(fade === undefined ? {} : { transitionDuration: fade }),
+        transition: c.transition === undefined || c.transition === null
+          ? fallbackTransition : choice(`${where}: "transition"`, c.transition, TRANSITIONS),
       };
     });
   } else {
@@ -286,10 +341,13 @@ function buildProject(parsed) {
 
   // Flags given alongside --job win, so a saved project can be re-run to a
   // different aspect or a different file without editing the file.
+  // A value a flag replaces is not read at all.
   if (parsed.settings.format !== undefined) project.format = parsed.settings.format;
+  else project.format = choice('--job: "format"', project.format ?? base.format, FORMATS);
   if (parsed.settings.pan !== undefined) project.pan = parsed.settings.pan;
+  else project.pan = jobPan(project.pan ?? base.pan);
 
-  return project;
+  return { project, unknown };
 }
 
 async function expandFolders(clips) {
@@ -297,20 +355,15 @@ async function expandFolders(clips) {
   for (const clip of clips) {
     const found = stat(clip.src);
     if (!found || !found.isDirectory()) { out.push(clip); continue; }
-    const { files } = await scan([clip.src], { extensions: plan.VIDEO_EXTENSIONS.map((e) => `.${e}`) });
+    // "name-edit.mp4" is what this writes, so a folder done once is not done on top of itself.
+    const { files } = await scan([clip.src], { extensions: VIDEO, ours: /-edit( \d+)?$/i });
     if (!files.length) throw new UsageError(`No videos found in ${clip.src}.`, 'usage', clip.src);
-    for (const f of files) out.push({ ...clip, src: f.path });
+    for (const f of files) out.push({ ...clip, src: f.path, folder: clip.src });
   }
   return out;
 }
 
 /* --- refusing to clobber ----------------------------------------------- */
-
-function samePath(a, b) {
-  const left = path.resolve(a);
-  const right = path.resolve(b);
-  return CASE_BLIND ? left.toLowerCase() === right.toLowerCase() : left === right;
-}
 
 /*
  * The third of the three places this is enforced: plan.js decides the name,
@@ -344,6 +397,10 @@ function resolveOutput(project, requested) {
   // would name the hidden part file instead of the folder that is missing.
   if (!fs.existsSync(path.dirname(out))) {
     throw new UsageError(`The folder ${path.dirname(out)} does not exist.`);
+  }
+  // Said as the window says it, not as ffmpeg's lines about a part file.
+  try { fs.accessSync(path.dirname(out), fs.constants.W_OK); } catch {
+    throw new UsageError(`Just Cut is not allowed to save in ${path.dirname(out)}. Choose another place to save it.`);
   }
   // The file is always MP4 inside, so any other name would mislabel it.
   if (path.extname(out).toLowerCase() !== '.mp4') {
@@ -614,6 +671,7 @@ const EXIT = [
   { code: 0, meaning: 'Done. --help, --version, --describe and --dry-run also exit 0, having written no file.' },
   { code: 1, meaning: 'Failed: a clip that is not a video, no ffmpeg, or an encode that went wrong. Nothing usable was written.' },
   { code: 2, meaning: 'Usage: a bad option or value, a bad job file, no clips, a missing clip, an edit that does not fit its clips, or an output name it will not write to. Nothing was started.' },
+  { code: 3, meaning: 'Partly done: a video in a folder could not be read and was left out, as a note says. The file was written from the rest (with --dry-run, would be).' },
   { code: 129, meaning: 'Stopped by a hang-up. The encoder is stopped and its part file deleted.' },
   { code: 130, meaning: 'Stopped with Ctrl-C. The encoder is stopped and its part file deleted.' },
   { code: 143, meaning: 'Stopped by a terminate signal. The encoder is stopped and its part file deleted.' },
@@ -641,7 +699,7 @@ function describe() {
     network: false,
     accepts: {
       mediaTypes: ['video/*'],
-      extensions: plan.VIDEO_EXTENSIONS.map((e) => `.${e}`),
+      extensions: VIDEO,
     },
     emits: { mediaTypes: ['video/mp4'], extensions: ['.mp4'] },
     arguments: [{
@@ -769,8 +827,9 @@ The --job file is the same object the app uses:
                  "transition": "fade" } ],
     "format": "vertical", "pan": { "x": 0.5, "y": 0.5 } }
 
-Exit status: 0 done, 1 failed, 2 usage (nothing was started), 129, 130 or 143
-stopped by a signal, with the part file deleted.
+Exit status: 0 done, 1 failed, 2 usage (nothing was started), 3 done with a
+folder's unreadable video left out, 129, 130 or 143 stopped by a signal, with
+the part file deleted.
 
 Your clips are only ever read. Nothing is written over, and nothing is
 uploaded: this makes no network connection of any kind.`;
@@ -788,9 +847,9 @@ const report = {
   counts: { results: 0, skipped: 0, failed: 0 },
   line(obj) { if (this.on) process.stdout.write(JSON.stringify(obj) + '\n'); },
   result(obj) { this.counts.results++; this.line({ type: 'result', ...obj }); },
-  error(code, message, input) {
+  error(code, message, input, detail) {
     this.counts.failed++;
-    this.line({ type: 'error', ok: false, code, message, ...(input !== undefined ? { input } : {}) });
+    this.line({ type: 'error', ok: false, code, message, ...(input !== undefined ? { input } : {}), ...(detail ? { detail } : {}) });
   },
   done(exit) { this.line({ type: 'done', ok: exit === 0, ...this.counts, exit }); },
 };
@@ -833,20 +892,33 @@ function stat(file) {
 async function main(argv) {
   // Answered before anything else is looked at: a bad option beside them
   // still gets an answer, no file is opened and stdin is never read.
-  if (argv.includes('-h') || argv.includes('--help')) { process.stdout.write(usage() + '\n'); return 0; }
-  if (argv.includes('-V') || argv.includes('--version')) { process.stdout.write(VERSION + '\n'); return 0; }
-  if (argv.includes('--describe')) { process.stdout.write(JSON.stringify(describe(), null, 2) + '\n'); return 0; }
+  // "--help=true" is "--help", as with every switch.
+  const asked = (short, long) => argv.some((a) => a === short || a === long
+    || (a.startsWith(`${long}=`) && /^(true|yes|on|1)$/i.test(a.slice(long.length + 1))));
+  if (asked('-h', '--help')) { process.stdout.write(usage() + '\n'); return 0; }
+  if (asked('-V', '--version')) { process.stdout.write(VERSION + '\n'); return 0; }
+  if (asked('--describe', '--describe')) { process.stdout.write(JSON.stringify(describe(), null, 2) + '\n'); return 0; }
 
-  report.on = argv.includes('--json');
+  // As parseArgs will read it, so that a mistake it finds is reported the same way.
+  const json = argv.filter((a) => /^--json(=|$)/.test(a)).pop();
+  report.on = json !== undefined && /^--json(=(true|yes|on|1))?$/i.test(json);
   listenForSignals();
   const parsed = parseArgs(argv);
   const say = (text) => { if (!parsed.quiet) process.stderr.write(text); };
 
-  const project = buildProject(parsed);
+  const { project, unknown } = buildProject(parsed);
+  for (const note of unknown) say(`Note: ${note}\n`);
   // A folder named as a clip means its videos, found by the family's intake
   // (the same as dropping the folder on the window), in the intake's order.
   // Options written after the folder apply to each of its clips.
-  if (parsed.job === null) project.clips = await expandFolders(project.clips);
+  let spread = false;
+  if (parsed.job === null) {
+    // A join given for the whole edit, or after a folder, is not one for the
+    // first clip to be told about: there is nothing before it.
+    const first = parsed.inputs[0];
+    spread = first && (!first.transition || Boolean(stat(first.src)?.isDirectory()));
+    project.clips = await expandFolders(project.clips);
+  }
   if (!project.clips.length) {
     throw new UsageError('Nothing to cut. Name a clip, as in: justcut <clip> [options], or see --help.');
   }
@@ -858,7 +930,7 @@ async function main(argv) {
 
   // Before anything is probed or spawned, because a refusal should cost
   // nothing and arrive immediately.
-  const out = resolveOutput(project, parsed.output);
+  let out = resolveOutput(project, parsed.output);
 
   let ffprobe;
   let ffmpeg;
@@ -873,14 +945,29 @@ async function main(argv) {
   // binaries, not just ffprobe: noticing that a clip was recorded onto one
   // channel only means running a filter graph, which ffprobe cannot do.
   const measurements = { clips: [] };
+  const readable = [];
+  const unread = [];
   for (const clip of project.clips) {
     try {
       const { clips: [m] } = await engine.probe({ ffprobe, ffmpeg }, [clip.src]);
       measurements.clips.push(m);
+      readable.push(clip);
     } catch (err) {
-      throw failed(String(err && err.message ? err.message : err), 'not-a-video', path.resolve(clip.src));
+      const refusal = failed(String(err && err.message ? err.message : err), 'not-a-video', path.resolve(clip.src));
+      // A file named by itself stops the run; one found in a folder is left
+      // out and said, as the window does.
+      if (!clip.folder) throw refusal;
+      unread.push({ folder: clip.folder, refusal });
     }
   }
+  for (const { folder, refusal } of unread) {
+    if (!readable.some((c) => c.folder === folder)) throw refusal;
+  }
+  project.clips = readable;
+  // Only now is it known which clip is first: it has nothing to join from,
+  // and the result is named after it.
+  if (spread && readable.length) readable[0] = { ...readable[0], transition: plan.DEFAULT_TRANSITION };
+  if (unread.length) out = resolveOutput(project, parsed.output);
 
   // An end left open by "--trim 1:00:" is only knowable once the clip has
   // been measured, so it is filled in here rather than guessed at earlier.
@@ -893,8 +980,14 @@ async function main(argv) {
   const problems = plan.validate(project, measurements);
   const errors = problems.filter((p) => p.level === 'error');
   if (errors.length) throw new UsageError(errors.map((p) => p.message).join('\n'), 'bad-edit');
-  const notes = problems.filter((p) => p.level !== 'error').map((p) => p.message);
-  for (const note of notes) say(`Note: ${note}\n`);
+  const notes = [
+    ...unknown,
+    ...unread.map(({ refusal }) => `Left out: ${refusal.message}`),
+    ...problems.filter((p) => p.level !== 'error').map((p) => p.message),
+  ];
+  report.counts.skipped = unread.length;
+  const done = unread.length ? 3 : 0;
+  for (const note of notes.slice(unknown.length)) say(`Note: ${note}\n`);
 
   const first = measurements.clips[0];
   const frame = plan.targetSize(project.format, first.width, first.height);
@@ -930,7 +1023,7 @@ async function main(argv) {
     } else {
       process.stdout.write(dryRun(project, measurements, opts, ffmpeg));
     }
-    return 0;
+    return done;
   }
 
   let shown = '';
@@ -957,19 +1050,28 @@ async function main(argv) {
       report.error('stopped', 'Stopped. Nothing was written.');
       return stopping.code;
     }
-    throw failed(String(err && err.message ? err.message : err), 'encode-failed');
+    // One sentence for a person, the window's own; ffmpeg's lines ride on the JSON error.
+    const raw = String(err && err.message ? err.message : err);
+    const plain = engine.plainExportError(err, out);
+    throw Object.assign(failed(plain, 'encode-failed'), plain === raw ? {} : { detail: raw });
   } finally {
     stopping.ctl = null;
   }
   if (shown) process.stderr.write('\r\x1b[K');
 
+  // The first clip's details travel into the result; say which ones did.
+  const kept = await engine.kept(ffprobe, out);
+  if (kept.length) {
+    notes.push(plan.keptNote(kept));
+    say(`Note: ${notes[notes.length - 1]}\n`);
+  }
   report.result({ ok: true, ...facts, bytes: fs.statSync(out).size });
   if (!report.on) {
     say(`Wrote ${out}\n`);
     // The path on stdout, so this can be piped into whatever comes next.
     process.stdout.write(out + '\n');
   }
-  return 0;
+  return done;
 }
 
 // Waits until everything written to stdout has been handed to the OS, so
@@ -994,7 +1096,7 @@ if (require.main === module) {
       const usageError = err instanceof UsageError;
       const code = usageError ? 2 : 1;
       const message = String(err && err.message ? err.message : err);
-      report.error(err.code || (usageError ? 'usage' : 'failed'), message, err.input);
+      report.error(err.code || (usageError ? 'usage' : 'failed'), message, err.input, err.detail);
       process.stderr.write(message + '\n');
       report.done(code);
       await drainStdout();

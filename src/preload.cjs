@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('justcut', {
   // A small JPEG of one frame, as a data: URL, or null. Main refuses any file
   // the person did not choose.
   thumbnail: (path, atSec) => ipcRenderer.invoke('thumbnail', path, atSec),
-  chooseOutput: (defaultName) => ipcRenderer.invoke('choose-output', defaultName),
+  chooseOutput: (defaultName, firstClip) => ipcRenderer.invoke('choose-output', defaultName, firstClip),
   exportProject: (project, out) => ipcRenderer.invoke('export', { project, out }),
   cancelExport: () => ipcRenderer.invoke('cancel-export'),
 

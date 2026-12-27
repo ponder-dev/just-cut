@@ -1,5 +1,6 @@
 'use strict';
 process.env.KIT_NO_EXTERNAL = '1';   // never the person's real browser: the kit's guard records every external open instead
+const { fitCheck } = require('../scripts/kit/window-test.cjs');   // before main: this is what puts the guard in
 
 /*
  * Boots the real window offscreen and checks it renders.
@@ -31,7 +32,7 @@ process.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: tr
 // window to this test.
 process.env.JUST_TEST_NO_WINDOW = '1';
 const main = require('../src/main.cjs');
-if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in src/kit/window.cjs)');
+if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in scripts/kit/window-test.cjs)');
 
 // Clean-up never throws: on Windows a folder the app still holds (one just
 // dropped on the window, say) cannot be deleted yet, and a throw here left
@@ -88,6 +89,8 @@ app.on('window-all-closed', () => {});
 // A problem is filed under the first group whose pattern it matches; whatever
 // matches none counts under "page, bridge, footer and the rest".
 const GROUPS = [
+  // first: its messages quote sentences the patterns below would take
+  ['as the command line', /^agree:/, ['agree']],
   ['split', /^undo: (one file|the arrows|the split|after a split)/, ['undo']],
   ['undo and redo', /^undo:/, ['undo']],
   ['remove question', /^remove:/, ['undo']],
@@ -176,7 +179,7 @@ function checkPolicy() {
   }
 
   if (!fs.existsSync(path.join(RENDERER, 'licenses.html'))) {
-    problems.push('licenses.html missing, run: node scripts/make-licenses.mjs');
+    problems.push('licenses.html missing, run: node scripts/kit/make-licenses.mjs');
   } else {
     // The credits screen is generated, so it is the page most likely to have
     // its policy quietly relaxed by an edit to the generator. It carried
@@ -186,7 +189,7 @@ function checkPolicy() {
       problems.push('licenses.html asks for unsafe-inline. Its styles belong in licenses.css.');
     }
     if (!fs.existsSync(path.join(RENDERER, 'licenses.css'))) {
-      problems.push('licenses.css missing, run: node scripts/make-licenses.mjs');
+      problems.push('licenses.css missing, run: node scripts/kit/make-licenses.mjs');
     }
   }
 }
@@ -359,6 +362,8 @@ async function checkOpenFolder(win) {
     asked.push(args[args.length - 1].defaultPath);
     return { canceled: false, filePaths: [clip] };
   };
+  // A Windows build account can have no Documents folder at all: it is given one.
+  try { app.getPath('documents'); } catch (e) { app.setPath('documents', path.dirname(dir)); }
   try {
     await win.webContents.executeJavaScript('window.justcut.pickVideos()');
     await win.webContents.executeJavaScript('window.justcut.pickVideos()');
@@ -484,7 +489,6 @@ async function checkOldSetting(win) {
 // (the kit's fitCheck), checked in each state the side can be in. Given a
 // folder in JUSTCUT_SHOTS, every tab at both sizes is saved there as a picture.
 async function checkFit(win, state) {
-  const { fitCheck } = require('../src/kit/window.cjs');
   const sizes = [[main.WINDOW_OPTIONS.width, main.WINDOW_OPTIONS.height], [main.WINDOW_OPTIONS.width, main.WINDOW_OPTIONS.minHeight]];
   const least = win.getMinimumSize();
   win.setMinimumSize(320, 320);
@@ -635,6 +639,9 @@ async function checkStatesAndVeil(win) {
     })()`);
 
     const out = path.join(dir, 'made.mp4');
+    // The clip's dates, older first, for the result to take.
+    fs.utimesSync(clip, new Date(), new Date('2021-03-04T10:00:00Z'));
+    fs.utimesSync(clip, new Date(), new Date('2022-05-06T11:00:00Z'));
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: out });
     // Main's real export, wrapped so the test hears the size it says the
     // export came to, and can say a bigger one for the family hint below.
@@ -654,6 +661,11 @@ async function checkStatesAndVeil(win) {
     if (done.startAgain || !done.cardAgain) problems.push('states: after an export there should be one Start again, on the card: ' + JSON.stringify(done));
     if (!done.settings) problems.push('states: Settings is hidden after an export');
     await checkFit(win, 'done');
+    const dated = fs.statSync(out);
+    if (dated.mtime.toISOString() !== '2022-05-06T11:00:00.000Z'
+      || (process.platform === 'darwin' && dated.birthtime.toISOString() !== '2021-03-04T10:00:00.000Z')) {
+      problems.push(`states: after an export the result should have the clip's dates, not ${dated.birthtime.toISOString()} and ${dated.mtime.toISOString()}`);
+    }
 
     // Family hint: an export small enough to send has no line; one
     // over 25 MB has one under the done card pointing to Just Fits; Try Just
@@ -857,7 +869,6 @@ async function checkYourTurn(win) {
     // the bar costs the window nothing, in the editor at both sizes and at its narrowest
     await checkFit(win, 'in a flow');
     {
-      const { fitCheck } = require('../src/kit/window.cjs');
       const least = win.getMinimumSize();
       win.setMinimumSize(320, 320);
       // At its narrowest the editor is one column that scrolls by design (checked above at the wide sizes), so
@@ -901,6 +912,80 @@ async function checkYourTurn(win) {
     dialog.showSaveDialog = realSave;
     if (!win.isDestroyed()) { await win.loadFile(path.join(RENDERER, 'index.html')); await wait(500); }
     tidy(root);
+  }
+}
+
+/* --- the window says what the command line says ------------------------- */
+
+async function checkAgrees(win) {
+  let ffmpeg;
+  try {
+    ffmpeg = require('../src/kit/binaries.cjs').binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
+  } catch (e) {
+    skipped.add('agree'); console.log('as the command line: skipped, no ffmpeg to make a clip with');
+    return;
+  }
+  const { spawnSync, execFileSync } = require('node:child_process');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'justcut-agree-')));
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (code) => { for (let n = 0; n < 100; n++) { if (await js(code)) return true; await wait(100); } return false; };
+  const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'cli.cjs'), ...args],
+    { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  const realOpen = dialog.showOpenDialog;
+  const realSave = dialog.showSaveDialog;
+  const open = async (file) => {
+    await win.loadFile(path.join(RENDERER, 'index.html'));
+    await wait(700);
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    await js("document.getElementById('browse').click()");
+  };
+  try {
+    // A file that is refused is refused with the same reason.
+    const bad = path.join(dir, 'notes.mp4');
+    fs.writeFileSync(bad, 'hello');
+    const reason = cli(bad).stderr.trim();
+    await open(bad);
+    if (!(await until(`document.getElementById('start').textContent.includes(${JSON.stringify(reason)})`))) {
+      problems.push(`agree: a file that is not a video should say "${reason}", the start screen says: ` + await js("document.getElementById('start').textContent"));
+    }
+    // Export is offered the command line's own default, numbered past one that is there.
+    const clip = path.join(dir, 'left only.mp4');
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440',
+      '-t', '1', '-af', 'pan=stereo|c0=c0|c1=0*c0', '-metadata', 'title=Holiday', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip]);
+    fs.writeFileSync(path.join(dir, 'left only-edit.mp4'), 'taken');
+    const usual = cli(clip, '--dry-run', '--json');
+    const wanted = JSON.parse(usual.stdout.split('\n')[0]).output;
+    let offered = null;
+    dialog.showSaveDialog = async (_w, o) => { offered = o.defaultPath; return { canceled: true }; };
+    await open(clip);
+    await until("document.querySelectorAll('#track .clip').length === 1");
+    await js("document.getElementById('go').click()");
+    await wait(500);
+    if (offered !== wanted) problems.push(`agree: Export offered ${offered}, the command line writes ${wanted}`);
+    // A name typed with no ending is still an .mp4.
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(dir, 'typed') });
+    await js("document.getElementById('go').click()");
+    await until("document.getElementById('run').dataset.state === 'done'");
+    if (!fs.existsSync(path.join(dir, 'typed.mp4'))) problems.push('agree: a name typed with no ending should be saved as typed.mp4, the folder holds ' + fs.readdirSync(dir).join(', '));
+    // The done card carries the command line's notes, word for word.
+    const said = JSON.parse(cli(clip, '-o', path.join(dir, 'by hand.mp4'), '--json').stdout.split('\n')[0]).notes;
+    if (said.length < 2) problems.push('agree: the command line should note one channel and the title, it says ' + JSON.stringify(said));
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(dir, 'noted.mp4') });
+    await js("document.getElementById('go').click()");
+    await until("/noted\\.mp4/.test(document.getElementById('run').textContent)");
+    const card = await js("document.getElementById('side-foot').textContent");
+    for (const note of said) if (!card.includes(note)) problems.push(`agree: the done card should say "${note}", it says: ${card}`);
+    await checkFit(win, 'done with notes');
+    // agree: more
+  } catch (err) {
+    problems.push('agree: ' + err.message);
+  } finally {
+    dialog.showOpenDialog = realOpen;
+    dialog.showSaveDialog = realSave;
+    await win.loadFile(path.join(RENDERER, 'index.html'));
+    await wait(500);
+    tidy(dir);
   }
 }
 
@@ -1279,6 +1364,7 @@ app.whenReady().then(async () => {
   await checkStatesAndVeil(win);
   await checkCancel(win);
   await checkYourTurn(win);
+  await checkAgrees(win);
   await checkOldSetting(win);
   await checkLanguageSwitch(win);
 

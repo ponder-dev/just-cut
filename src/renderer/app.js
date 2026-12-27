@@ -264,8 +264,17 @@ function runShows(state) {
   // change a setting and the foot is pinned to the bottom of the window.
   el('clear').hidden = state === 'done';
 }
+function sayNotes(notes) {
+  el('done-notes').replaceChildren(...(notes || []).map((note) => {
+    const line = document.createElement('p');
+    line.className = 'hint';
+    line.textContent = note;
+    return line;
+  }));
+}
 function resetRun() {
   lastDone = null;
+  sayNotes();
   familyHint.clear();
   run.reset();
   runShows('idle');
@@ -366,10 +375,11 @@ async function addFiles(paths, from) {
   const list = Array.isArray(answer) ? answer : (answer && answer.clips) || [];
 
   const refused = [];
+  const why = [];   // the engine's own sentence for each, the command line's
   list.forEach((m, k) => {
     const path = m.path || paths[k];
     const info = measured(m);
-    if (m.ok === false || !(info.duration > 0)) { refused.push(baseName(path)); return; }
+    if (m.ok === false || !(info.duration > 0)) { refused.push(baseName(path)); if (m.error) why.push(m.error); return; }
     (toTimeline ? project.clips : tray).push(newClip(path, info));
   });
 
@@ -391,6 +401,7 @@ async function addFiles(paths, from) {
     drawTray();
     showEditor(false);
     if (from && from.folders && !list.length) return noVideosIn(from);
+    if (refused.length && why.length === refused.length) return complain(why.join('\n'));
     return complain(refused.length
       ? t('No video found in {names}.', { names: refused.join(', ') })
       : t('Nothing in that could be read as video.'));
@@ -399,7 +410,9 @@ async function addFiles(paths, from) {
   showEditor(true);
   if (toTimeline && list.length && !refused.length) selected = project.clips.length - 1;
   afterChange();
-  if (refused.length && !trayNote) complain(t('Left out, no video found: {names}', { names: refused.join(', ') }));
+  if (refused.length && !trayNote) {
+    complain(why.length === refused.length ? why.join('\n') : t('Left out, no video found: {names}', { names: refused.join(', ') }));
+  }
   drawTray();
 }
 
@@ -1751,7 +1764,7 @@ async function exportNow() {
   const problems = problemsWith(project);
   if (problems.length) return complain(problems.join('\n'));
 
-  const out = await bridge.chooseOutput(suggestedName());
+  const out = await bridge.chooseOutput(suggestedName(), project.clips[0].src);
   if (!out) return;
 
   pause();
@@ -1790,7 +1803,7 @@ async function exportNow() {
     return;
   }
 
-  showDone({ path: r.path || out, size: made.size, length: made.length, bytes: r.bytes });
+  showDone({ path: r.path || out, size: made.size, length: made.length, bytes: r.bytes, notes: r.notes });
   bringIntoView('run');
 }
 
@@ -1804,6 +1817,7 @@ function showDone(d) {
   if (d.size && d.size.w && d.size.h) facts.push(d.size.w + 'x' + d.size.h);
   facts.push(mmss(d.length));
   run.done({ title: t('Done.'), detail: facts.join(' · '), where: d.path });
+  sayNotes(d.notes);
   runShows('done');
   sizeHint(d.bytes);
 }

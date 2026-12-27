@@ -39,7 +39,7 @@
  * The scissors sit ON the apex, because the apex IS the cut. Everything about
  * their placement follows from that one fact rather than from composition.
  *
- * THE SCISSORS ARE make-icon.severed.mjs's, UNCHANGED. A redteam pass on
+ * THE SCISSORS ARE AN EARLIER ROUND'S ("severed"), UNCHANGED. A redteam pass on
  * 2026-08-28 rendered every round and measured them, and severed won on every
  * available metric: handle to blade silhouette 1.33 where the household range
  * is 1.2 to 1.5, four angular lobes around the pivot where the version it

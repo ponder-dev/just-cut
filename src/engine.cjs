@@ -33,6 +33,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const plan = require('./plan.js');
+const { hdr, canConvert } = require('./kit/hdr.cjs');
 
 /*
  * Audio, and the line this tool will not cross.
@@ -59,6 +60,10 @@ const plan = require('./plan.js');
  */
 const AUDIO_RATE = 48000;
 const AUDIO_CONFORM = `aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo`;
+
+// ffmpeg takes "take:2.mp4" for a protocol and "-a.mp4" for an option; a full
+// path is neither.
+const full = (file) => (path.isAbsolute(file) ? file : path.resolve(file));
 
 const DEFAULTS = { crf: 19, preset: 'fast', audioKbps: 192, lossless: false };
 
@@ -179,7 +184,7 @@ function buildRender(project, measurements, opts = {}) {
   const totalDur = plan.totalDuration(clips);
 
   const inputArgs = [];
-  for (const c of clips) inputArgs.push('-i', c.src);
+  for (const c of clips) inputArgs.push('-i', full(c.src));
 
   const F = [];
 
@@ -205,9 +210,32 @@ function buildRender(project, measurements, opts = {}) {
      * refuses two inputs whose timebases differ, so without it a fade that
      * follows a cut wrote nothing at all.
      */
+    // A fade reads this clip's pictures to its last moment, and a clip whose
+    // sound runs longer than its picture has none there: its last one is held.
+    const next = clips[i + 1];
+    const faded = next && plan.TRANSITIONS[next.transition] && plan.TRANSITIONS[next.transition].xfade
+      && Number(sec(plan.fadeDur(next, c))) > 0;
+    const length = sec(plan.clipDuration(c));
+
+    /*
+     * Before the cut, the pictures are put on their own clock, so that the cut
+     * lands on the same moment as the sound's: a screen that stood still is
+     * filled in, and a picture that starts late is waited for. A start within
+     * a picture or so of the sound's is left as it always was. The times then
+     * go back on the stream's own clock, so that an evenly spaced clip is cut
+     * exactly where it was before.
+     */
+    const rate = m.grid || m.fps || FPS;
+    const lead = m.lead || 0;
+    const tb = m.timeBase || '1/720000';
+    const clock = lead > 1.5 / (m.fps || FPS)
+      ? `fps=${rate}:start_time=0,settb=${tb}`
+      : `setpts=PTS-STARTPTS,fps=${rate},settb=${tb}${lead ? `,setpts=PTS+${lead.toFixed(6)}/TB` : ''}`;
     F.push(
-      `[${i}:v]trim=start=${sec(c.in)}:end=${sec(c.out)},` +
+      `[${i}:v]${clock},trim=start=${sec(c.in)}:end=${sec(c.out)},` +
       `setpts=(PTS-STARTPTS)/${speed.toFixed(4)},fps=${FPS},` +
+      (faded ? `tpad=stop_mode=clone:stop_duration=${length},trim=duration=${length},` : '') +
+      (m.hdr ? `${m.hdr.filter},` : '') +
       `scale=${W}:${H}:force_original_aspect_ratio=increase,` +
       `crop=${W}:${H}:x='(iw-ow)*${panX.toFixed(3)}':y='(ih-oh)*${panY.toFixed(3)}',` +
       `setsar=1,format=yuv420p,settb=AVTB[v${i}]`
@@ -221,10 +249,12 @@ function buildRender(project, measurements, opts = {}) {
       // Padded and cut to the picture's length, because phone audio often
       // ends a few frames early, and a short leg would make every later clip's
       // sound run ahead of its picture.
-      const length = sec(plan.clipDuration(c));
       const chain = [...tempo, AUDIO_CONFORM, `apad=whole_dur=${length}`, `atrim=0:${length}`].join(',');
+      // Sound that starts late is given its silence back first. Only then:
+      // resampling ahead of the cut would change an ordinary clip's samples.
       F.push(
-        `[${i}:a]atrim=start=${sec(c.in)}:end=${sec(c.out)},asetpts=PTS-STARTPTS,` +
+        `[${i}:a]${m.soundLead > 0.02 ? `aresample=${AUDIO_RATE}:async=1:first_pts=0,` : ''}` +
+        `atrim=start=${sec(c.in)}:end=${sec(c.out)},asetpts=PTS-STARTPTS,` +
         `${chain}[a${i}]`
       );
     } else {
@@ -370,7 +400,27 @@ function rotationOf(video) {
   return Number.isFinite(tag) ? Math.round(tag) : 0;
 }
 
-async function probeOne(ffprobe, file, ctl) {
+/*
+ * How long a file is when its header does not say, as a browser recorder's WebM
+ * does not: where its last packet ends.
+ */
+async function packetLength(ffprobe, file, ctl) {
+  const { out } = await runCapture(ffprobe, [
+    '-v', 'error', '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', file,
+  ], ctl);
+  let start = Infinity;
+  let end = -Infinity;
+  for (const line of String(out).split('\n')) {
+    const [at, lasts] = line.split(',').map(Number);
+    if (!line || !Number.isFinite(at)) continue;
+    start = Math.min(start, at);
+    end = Math.max(end, at + (lasts || 0));
+  }
+  return end > start ? end - start : 0;
+}
+
+async function probeOne(ffprobe, named, ctl) {
+  const file = full(named);
   const { code, out, err } = await runCapture(ffprobe, [
     '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file,
   ], ctl);
@@ -416,7 +466,17 @@ async function probeOne(ffprobe, file, ctl) {
     const v = den ? num / den : num;
     return Number.isFinite(v) && v > 0 && v <= MAX_FPS ? v : null;
   };
-  const fps = rate(video.avg_frame_rate) || rate(video.r_frame_rate) || 30;
+  // Except where the pictures are unevenly spaced (a screen recording): those
+  // average far below the rate they were taken at, so there it is the stream's
+  // own, up to 60. An interlaced stream states its field rate there instead.
+  const interlaced = /^(tt|bb|tb|bt)$/.test(video.field_order);
+  const own = interlaced ? null : rate(video.r_frame_rate);
+  const average = rate(video.avg_frame_rate);
+  const uneven = own && own <= 60 && !(average && Math.abs(own - average) <= own * 0.01);
+  const fps = (uneven ? own : average || rate(video.r_frame_rate)) || 30;
+  // The clock the clip's own pictures sit on, written as ffprobe wrote it, so
+  // 30000/1001 is not rounded.
+  const grid = own ? video.r_frame_rate : fps;
 
   // ffmpeg turns a rotated phone clip upright as it decodes, so the filter
   // graph sees the picture with its sides swapped. The size has to be the
@@ -428,11 +488,17 @@ async function probeOne(ffprobe, file, ctl) {
   return {
     width: turned ? height : width,
     height: turned ? width : height,
-    duration: Number(info.format && info.format.duration) || 0,
+    duration: Number(info.format && info.format.duration) || await packetLength(ffprobe, file, ctl),
     fps,
+    grid,
+    timeBase: video.time_base,
+    lead: Math.max(0, (Number(video.start_time) || 0) - (Number(info.format && info.format.start_time) || 0)),
+    soundLead: Math.max(0, (Number(audio && audio.start_time) || 0) - (Number(info.format && info.format.start_time) || 0)),
     hasAudio: Boolean(audio),
     sampleRate: audio ? Number(audio.sample_rate) || AUDIO_RATE : null,
     channelFix: null,
+    hdr: hdr(video),
+    hdrKept: false,
   };
 }
 
@@ -452,10 +518,35 @@ async function probe(bins, files, { ctl } = {}) {
   const clips = [];
   for (const file of files) {
     const m = await probeOne(ffprobe, file, ctl);
-    if (m.hasAudio && ffmpeg) m.channelFix = await probeChannelBalance(ffmpeg, file, ctl);
+    if (m.hdr && ffmpeg && !(await canConvert(ffmpeg))) { m.hdr = null; m.hdrKept = true; }
+    if (m.hasAudio && ffmpeg) m.channelFix = await probeChannelBalance(ffmpeg, full(file), ctl);
     clips.push(m);
   }
   return { clips };
+}
+
+/*
+ * Which private details a finished file carries, in words for a note. ffmpeg
+ * copies them across from the clips and nothing else would say so.
+ */
+const DETAILS = [
+  ['location', /location/],
+  ['title', /^title$/],
+  ['date', /^date$|creation_?(time|date)$/],
+  ['comment', /^(comment|description)$/],
+  ['artist', /^(artist|author|album_artist|composer)$/],
+];
+
+async function kept(ffprobe, file) {
+  const { code, out } = await runCapture(ffprobe, [
+    '-v', 'error', '-print_format', 'json', '-show_format', '-show_chapters', full(file),
+  ]);
+  if (code !== 0) return [];
+  const info = JSON.parse(out);
+  const tags = Object.keys((info.format && info.format.tags) || {}).map((k) => k.toLowerCase());
+  const found = DETAILS.filter(([, is]) => tags.some((k) => is.test(k))).map(([name]) => name);
+  if ((info.chapters || []).length) found.push('chapters');
+  return found;
 }
 
 // ---------- a picture for the tray ----------
@@ -470,7 +561,7 @@ async function probe(bins, files, { ctl } = {}) {
 function thumbnail(ffmpeg, file, atSec, width = 240) {
   return new Promise((resolve) => {
     const at = Math.max(0, Number(atSec) || 0);
-    const args = ['-v', 'error', '-ss', at.toFixed(2), '-i', file, '-frames:v', '1',
+    const args = ['-v', 'error', '-ss', at.toFixed(2), '-i', full(file), '-frames:v', '1',
       '-vf', `scale=${Math.round(width)}:-2`, '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '6', '-'];
     let child;
     try { child = spawn(ffmpeg, args, { windowsHide: true }); } catch (e) { return resolve(null); }
@@ -492,6 +583,23 @@ function thumbnail(ffmpeg, file, atSec, width = 240) {
 }
 
 // ---------- exporting ----------
+
+// A failure is one sentence a person can act on. ffmpeg's own output (lines
+// like "[out#0/mp4 @ 0x...] Error opening output") is kept to its last line
+// that says what went wrong, after the name of the file that was not made.
+// ffmpeg ends every failure with "Conversion failed!", which is no cause, so
+// that line is skipped in favour of the one before it.
+function plainExportError(err, out) {
+  const text = String((err && err.message) || err || '');
+  if (!/\[[a-z]+#|@ 0x|Conversion failed|\n/.test(text)) return text;
+  const lines = text.split('\n').map((l) => l.replace(/^\[[^\]]*\]\s*/, '').trim()).filter(Boolean);
+  const causes = lines.filter((l) => !/^conversion failed!?$/i.test(l));
+  const last = causes.length ? causes[causes.length - 1].replace(/\.$/, '') : say().t('ffmpeg stopped');
+  return say().t('Just Cut could not finish {name}: {reason}. Try again, or choose another place to save it.', {
+    name: path.basename(String(out)), reason: last.charAt(0).toLowerCase() + last.slice(1),
+  });
+}
+
 
 function run(bin, args, { onProgress, durationSec, ctl } = {}) {
   return new Promise((resolve, reject) => {
@@ -572,6 +680,19 @@ function renameSoon(from, to) {
   }
 }
 
+/*
+ * The result takes the first clip's dates. Created first, then modified: on a
+ * Mac, setting an older modified time moves the created time back with it, and
+ * no helper program is needed. A disk that will not take them keeps its own.
+ */
+function takeDates(from, to) {
+  try {
+    const { birthtime, mtime } = fs.statSync(from);
+    fs.utimesSync(to, new Date(), birthtime);
+    fs.utimesSync(to, new Date(), mtime);
+  } catch { /* the export is good without them */ }
+}
+
 async function render(ffmpeg, project, measurements, opts = {}, onProgress = () => {}) {
   const out = opts.out;
   if (!out) throw new Error(say().t('Nowhere to save to'));
@@ -629,6 +750,7 @@ async function render(ffmpeg, project, measurements, opts = {}, onProgress = () 
       { partial: tmp }
     );
   }
+  takeDates(sources[0], tmp);
   renameSoon(tmp, out);
 
   onProgress({ stage: say().t('Done'), progress: 1 });
@@ -637,6 +759,8 @@ async function render(ffmpeg, project, measurements, opts = {}, onProgress = () 
 
 module.exports = {
   buildRender,
+  kept,
+  plainExportError,
   probe,
   probeChannelBalance,
   render,

@@ -50,13 +50,6 @@ const TRANSITIONS = {
 const DEFAULT_TRANSITION = 'cut';
 
 /*
- * What the open dialog offers, and what --describe says goes in. A filter on
- * the dialog and a statement to a script, not a gate: the probe decides, and
- * anything ffmpeg reads as moving picture is a clip whatever it is called.
- */
-const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'mpg', 'mpeg', 'wmv', 'flv'];
-
-/*
  * Speed limits.
  *
  * Outside the outer pair the result is not an edit any more, it is an
@@ -385,6 +378,9 @@ function validate(project, measurements) {
     return problems;
   }
 
+  if (measured.some((m) => m && m.hdr)) problems.push({ level: 'warning', message: planWords.t('This is HDR video. It is converted to ordinary video.') });
+  if (measured.some((m) => m && m.hdrKept)) problems.push({ level: 'warning', message: planWords.t('This is HDR video and this ffmpeg cannot convert it, so its colors will come out wrong.') });
+
   if (p.format && !FORMATS[p.format]) {
     problems.push({ level: 'error', message: planWords.t('"{format}" is not a shape this can export to.', { format: p.format }) });
   }
@@ -485,6 +481,16 @@ function validate(project, measurements) {
   }
 
   return problems;
+}
+
+/** The private details a finished file carries (the engine's kept), as one note; '' for none. */
+function keptNote(kept) {
+  if (!kept.length) return '';
+  const names = {
+    location: planWords.t('location'), title: planWords.t('title'), date: planWords.t('date'),
+    comment: planWords.t('comment'), artist: planWords.t('artist'), chapters: planWords.t('chapters'),
+  };
+  return planWords.t('Kept from the original: {names}.', { names: kept.map((k) => names[k]).join(', ') });
 }
 
 // ---------- paths, and the promise attached to them ----------
@@ -629,7 +635,6 @@ const api = {
   TRANSITIONS,
   DEFAULT_TRANSITION,
   DEFAULT_PROJECT,
-  VIDEO_EXTENSIONS,
   SPEED_MIN,
   SPEED_MAX,
   clipDuration,
@@ -643,6 +648,7 @@ const api = {
   cropRect,
   atempoChain,
   validate,
+  keptNote,
   outputPath,
   isSafeOutput,
   isDeviceName,

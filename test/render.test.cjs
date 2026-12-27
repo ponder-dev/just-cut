@@ -45,9 +45,13 @@ const project = (clips, over = {}) => ({
 // Both halves of the graph for one plain 1080p clip, reused by the tests that
 // are about something else and only need a believable clip beside it.
 const V = (i, from, to) =>
-  `[${i}:v]trim=start=${from}:end=${to},setpts=(PTS-STARTPTS)/1.0000,fps=30,` +
+  `[${i}:v]setpts=PTS-STARTPTS,fps=30,settb=1/720000,trim=start=${from}:end=${to},setpts=(PTS-STARTPTS)/1.0000,fps=30,` +
   `scale=1920:1080:force_original_aspect_ratio=increase,` +
   `crop=1920:1080:x='(iw-ow)*0.500':y='(ih-oh)*0.500',setsar=1,format=yuv420p,settb=AVTB[v${i}]`;
+
+// The same, for a clip the next one fades or slides over: its last picture is
+// held to the end of its length.
+const held = (i, from, to) => V(i, from, to).replace('fps=30,scale=', `fps=30,tpad=stop_mode=clone:stop_duration=${(to - from).toFixed(3)},trim=duration=${(to - from).toFixed(3)},scale=`);
 
 // Padded and cut to the picture's length, so short phone audio cannot pull
 // every later clip's sound ahead of its picture.
@@ -147,7 +151,7 @@ test('a fade between two clips is an xfade plus an acrossfade', () => {
   const built = engine.buildRender(project(clips), { clips: [measured(), measured()] });
 
   assert.deepEqual(graph(built), [
-    V(0, '0.000', '4.000'),
+    held(0, '0.000', '4.000'),
     A(0, '0.000', '4.000'),
     V(1, '1.000', '6.000'),
     A(1, '1.000', '6.000'),
@@ -191,6 +195,12 @@ test('three clips with mixed joins chain in order', () => {
   assert.equal(/offset=([0-9.]+)/.exec(graph(built)[8])[1], starts[2].toFixed(3));
 });
 
+test('sound that starts late is padded before the cut, and only then', () => {
+  const [late, early] = [1, 0].map((soundLead) => graph(engine.buildRender(project([clip()]), { clips: [measured({ soundLead })] }))[1]);
+  assert.match(late, /^\[0:a\]aresample=48000:async=1:first_pts=0,atrim=/);
+  assert.match(early, /^\[0:a\]atrim=/);
+});
+
 test('a clip too short to hold a fade falls back to a cut', () => {
   // Half a second of overlap will not fit in a third of a second of clip, and
   // plan.js shortens it to nothing rather than running the timeline backwards.
@@ -216,7 +226,7 @@ test('speeding up chains atempo more than once', () => {
   // atempo tops out at 2.0 per instance, so 5x is 2 x 2 x 1.25.
   assert.deepEqual(plan.atempoChain(5), ['atempo=2.0', 'atempo=2.0', 'atempo=1.2500']);
   assert.deepEqual(graph(built), [
-    `[0:v]trim=start=0.000:end=10.000,setpts=(PTS-STARTPTS)/5.0000,fps=30,` +
+    `[0:v]setpts=PTS-STARTPTS,fps=30,settb=1/720000,trim=start=0.000:end=10.000,setpts=(PTS-STARTPTS)/5.0000,fps=30,` +
     `scale=1920:1080:force_original_aspect_ratio=increase,` +
     `crop=1920:1080:x='(iw-ow)*0.500':y='(ih-oh)*0.500',setsar=1,format=yuv420p,settb=AVTB[v0]`,
     '[0:a]atrim=start=0.000:end=10.000,asetpts=PTS-STARTPTS,' +
@@ -281,7 +291,7 @@ test('an off centre pan lands in the crop, on both axes', () => {
   // The offset stays an ffmpeg expression rather than a number, because the
   // scaled size is not known until the filter runs.
   assert.equal(graph(built)[0],
-    `[0:v]trim=start=0.000:end=4.000,setpts=(PTS-STARTPTS)/1.0000,fps=30,` +
+    `[0:v]setpts=PTS-STARTPTS,fps=30,settb=1/720000,trim=start=0.000:end=4.000,setpts=(PTS-STARTPTS)/1.0000,fps=30,` +
     `scale=606:1080:force_original_aspect_ratio=increase,` +
     `crop=606:1080:x='(iw-ow)*0.250':y='(ih-oh)*0.750',setsar=1,format=yuv420p,settb=AVTB[v0]`);
 });
@@ -446,7 +456,7 @@ test('the engine loads as plain CommonJS, with no Electron in it', () => {
 
   // The CLI has to be able to load this from a plain node process, so the
   // dependency list is short enough to check by eye and worth pinning.
-  assert.deepEqual(required.sort(), ['./plan.js', 'node:child_process', 'node:fs', 'node:path']);
+  assert.deepEqual(required.sort(), ['./kit/hdr.cjs', './plan.js', 'node:child_process', 'node:fs', 'node:path']);
 });
 
 test('the export writes beside itself and renames into place', () => {

@@ -1,0 +1,5 @@
+{
+  "main": ["chosen", "options", "family", "binaries", "hdr"],
+  "page": ["tabs", "family"],
+  "scripts": ["ensure-icon.cjs", "linux-after-pack.cjs", "make-licenses.mjs", "fetch-ffmpeg.mjs"]
+}

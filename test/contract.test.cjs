@@ -93,7 +93,7 @@ test('--describe is the shared schema and matches --help', () => {
   }
   assert.ok(d.needs.some((n) => n.id === 'ffmpeg' && n.kind === 'binary' && n.bundled));
   assert.ok(Array.isArray(d.guarantees) && d.guarantees.length > 0);
-  assert.deepEqual(d.exitCodes.map((e) => e.code), [0, 1, 2, 129, 130, 143]);
+  assert.deepEqual(d.exitCodes.map((e) => e.code), [0, 1, 2, 3, 129, 130, 143]);
 
   const help = run(['--help']).stdout;
   for (const o of d.options) for (const f of o.flags) assert.ok(help.includes(f), `--help lists ${f}`);

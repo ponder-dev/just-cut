@@ -201,8 +201,9 @@ The --job file is the same object the app uses:
                  "transition": "fade" } ],
     "format": "vertical", "pan": { "x": 0.5, "y": 0.5 } }
 
-Exit status: 0 done, 1 failed, 2 usage (nothing was started), 129, 130 or 143
-stopped by a signal, with the part file deleted.
+Exit status: 0 done, 1 failed, 2 usage (nothing was started), 3 done with a
+folder's unreadable video left out, 129, 130 or 143 stopped by a signal, with
+the part file deleted.
 
 Your clips are only ever read. Nothing is written over, and nothing is
 uploaded: this makes no network connection of any kind.
@@ -226,8 +227,9 @@ assistant or Just Tool Belt can drive it without guessing:
 - `--lossless` writes H.264 at `-qp 0` with ALAC sound in the same MP4, for a
   step in the middle of a chain. It is often ten times the size and not every
   player opens it.
-- Exit status: 0 done, 1 failed, 2 usage (nothing was started), 129, 130 or 143
-  stopped by a signal, with the part file deleted.
+- Exit status: 0 done, 1 failed, 2 usage (nothing was started), 3 done with a
+  folder's unreadable video left out, 129, 130 or 143 stopped by a signal, with
+  the part file deleted.
 - The output is `name-edit.mp4` beside the first clip, then `name-edit 2.mp4`.
   It never writes over a file, so there is no `--overwrite`, and it cannot
   write to stdout (`-o -`), because an MP4 has to be finished before anything
@@ -325,7 +327,7 @@ The two versions share their settings: "Don't ask again" ticked in one holds in 
 
 ## Licences
 
-Built with kit 1.5.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.9.0, the parts every Just tool shares (the start screen, the
 footer, the folder intake), from PonderDev's tools workshop. The app's licences
 page and `justcut --describe` (`"kit"`) say the same.
 
@@ -354,5 +356,5 @@ holds it to the command-line contract: the JSON lines, the exit codes, the
 output names, and a signal mid-export leaving nothing behind. The tests that
 need footage make it with ffmpeg and skip themselves when there is none.
 
-`test:window` starts Electron through `scripts/electron.cjs`, which takes
+`test:window` starts Electron through `scripts/kit/electron.cjs`, which takes
 `ELECTRON_RUN_AS_NODE` out of its environment, so it runs the same on Windows.
